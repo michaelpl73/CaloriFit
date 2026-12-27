@@ -104,9 +104,14 @@ const plan = () => S.profile ? calc(S.profile, lastWeight() ?? S.profile.kg) : n
 /* ---------- Anzeige ---------- */
 let tab = "heute", picked = null; // picked null = heute
 const day = () => picked || today();
-const ofDay = d => Object.entries(S.entries).filter(([, e]) => e.day === d).sort((a, b) => a[1].at - b[1].at);
+let byDay = null; // Einträge nach Tag, wird bei jedem Zeichnen neu aufgebaut
+const ofDay = d => {
+  if (!byDay) { byDay = new Map(); for (const x of Object.entries(S.entries)) { const l = byDay.get(x[1].day); l ? l.push(x) : byDay.set(x[1].day, [x]); } for (const l of byDay.values()) l.sort((a, b) => a[1].at - b[1].at); }
+  return byDay.get(d) || [];
+};
 const total = l => l.reduce((t, [, e]) => { for (const x of "kpcf") t[x] += e[x] || 0; return t; }, { k: 0, p: 0, c: 0, f: 0 });
 function render() {
+  byDay = null;
   document.querySelectorAll("[data-tab]").forEach(b => b.dataset.tab === tab ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current"));
   for (const t of ["heute", "verlauf", "profil"]) $(t).hidden = t !== tab;
   if (tab === "heute") drawDay(); if (tab === "verlauf") drawWeight(); if (tab === "profil") drawResult();
@@ -129,7 +134,8 @@ function drawDay() {
     return `<button data-day="${x}" ${x > t ? "disabled" : ""} ${x === d ? 'aria-current="date"' : ""} aria-label="${dt.toLocaleDateString("de-DE", { weekday: "long", day: "numeric", month: "long" })}, ${fmt(k)} kcal">${dt.toLocaleDateString("de-DE", { weekday: "short" })}<span><svg viewBox="0 0 36 36" aria-hidden="true"><circle cx="18" cy="18" r="16" stroke="#ffffff30"/>${k > 0 ? `<circle cx="18" cy="18" r="16" stroke="#fff" pathLength="100" stroke-dasharray="${p.toFixed(1)} 200" transform="rotate(-90 18 18)"/>` : ""}</svg>${dt.getDate()}</span></button>`; }).join("");
   $("sum").innerHTML = pl ? `<span><b>${fmt(s.k)}</b>kcal gegessen</span><span><b>${fmt(pl.goal)}</b>kcal Tagesziel</span>` : "";
   $("macros").innerHTML = [["Eiweiß", "p"], ["Kohlenhydrate", "c"], ["Fett", "f"]].map(([n, x]) => `<div><div class="row sp"><span>${n}</span><b>${fmt(s[x])}${pl ? " / " + fmt(pl[x]) : ""} g</b></div><div class="bar"><i style="width:${pl ? Math.min(100, s[x] / pl[x] * 100) : 0}%"></i></div></div>`).join("");
-  $("setup").hidden = !!pl || !ready;
+  $("start").hidden = !!pl || !ready; $("hero").classList.toggle("first", ready && !pl && !list.length); $("macros").hidden = !pl && !list.length;
+  $("ios").hidden = !!db || !!window.claude || !/iPhone|iPad/.test(navigator.userAgent) || !!navigator.standalone;
   $("meals").innerHTML = MEALS.map(([m, n]) => { const l = list.filter(([, e]) => e.meal === m); return `<section><div class="meal${l.length ? "" : " none"}"><span class="pic" style="--c:var(--${m})">${icon(PICS[m])}</span><h2>${n}</h2><b>${fmt(total(l).k)} kcal</b><button data-add="${m}" aria-label="Zu ${n} hinzufügen">${icon("M12 5v14M5 12h14")}</button></div>${l.map(([id, e]) => `<button class="item" data-edit="${esc(id)}"><span>${esc(e.n)}<small>${e.unit === "g" ? fmt(e.amt, 1) + " g" : fmt(e.amt, 2) + " Portion" + (e.amt === 1 ? "" : "en")}</small></span><b>${fmt(e.k)} kcal</b></button>`).join("")}</section>`; }).join("");
 }
 function drawWeight() {
@@ -337,8 +343,8 @@ async function lookup(raw) {
       if (v) return prefill(v, code, "Gefunden bei Open Food Facts. Bitte kurz mit der Packung vergleichen.");
     } catch { if (my !== scanId) return; offline = true; }
   }
-  if (offline) { $("e-code").value = code; return msg(`Open Food Facts ist gerade nicht erreichbar. Versuch es gleich noch einmal oder gib Produkt ${raw} unter „Eigene Eingabe“ ein.`); }
-  pendingCode = code; msg(sample && aiImg ? `Produkt ${raw} ist noch nicht bekannt. Fotografiere die Nährwerttabelle auf der Packung. Danach erkennt die App den Barcode sofort.` : `Produkt ${raw} ist noch nicht bekannt. Gib die Werte einmal unter „Eigene Eingabe“ ein. Danach erkennt die App den Barcode sofort.`);
+  if (offline) { $("e-code").value = code; return msg(`Open Food Facts ist gerade nicht erreichbar. Versuch es gleich noch einmal oder gib Produkt ${raw} unter „Eigenes“ ein.`); }
+  pendingCode = code; msg(sample && aiImg ? `Produkt ${raw} ist noch nicht bekannt. Fotografiere die Nährwerttabelle auf der Packung. Danach erkennt die App den Barcode sofort.` : `Produkt ${raw} ist noch nicht bekannt. Gib die Werte einmal unter „Eigenes“ ein. Danach erkennt die App den Barcode sofort.`);
   if (!(sample && aiImg)) $("e-code").value = code;
 }
 async function ask(file, prompt) { const cv = await picture(file, 1400), b = await new Promise(r => cv.toBlob(r, "image/jpeg", .85)); return sample.json(prompt, { images: [b] }); }
@@ -348,11 +354,13 @@ $("f-label").onchange = e => photo(e, "Nährwerttabelle wird gelesen …", `Lies
 $("f-meal").onchange = e => photo(e, "Mahlzeit wird geschätzt …", `Schätze die Nährwerte der gesamten Mahlzeit auf dem Foto. Antworte nur mit JSON: {"name":"kurzer deutscher Name","kcal":Zahl,"protein":Zahl,"carbs":Zahl,"fat":Zahl,"portion":0}. Werte für die ganze gezeigte Portion. Ist kein Essen zu sehen: {"kcal":null}.`, 10000, v => prefill(v, "", "Grobe Schätzung vom Foto. Öl, Soßen und Portionsgröße sind schwer zu erkennen, bitte anpassen.", false));
 
 /* ---------- Personen und Sicherung (nur ohne Claude-Konto) ---------- */
-function drawPeople() { $("who").innerHTML = people.map(p => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join(""); $("who").value = me.id; $("who-name").textContent = people.length > 1 ? me.name : ""; }
+function drawPeople() { $("who").innerHTML = people.map(p => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join(""); $("who").value = me.id; $("who-name").textContent = people.length > 1 ? me.name : ""; drawSaved(); }
+const SAVED = LS + "-gesichert";
+function drawSaved() { const d = store.get(SAVED); $("saved").textContent = d ? `Letzte Sicherung: ${date(d).toLocaleDateString("de-DE", { day: "numeric", month: "long", year: "numeric" })}` : "Noch keine Sicherung heruntergeladen."; }
 const savePeople = active => store.set("kalorien-personen", JSON.stringify(people)) && store.set("kalorien-aktiv", active);
 $("who").onchange = e => { if (savePeople(e.target.value)) location.reload(); };
 $("who-form").onsubmit = e => { e.preventDefault(); const n = $("who-new").value.trim(); if (!n) return; if (e.submitter?.id === "who-rename") { me.name = n; savePeople(me.id); $("who-new").value = ""; drawPeople(); return toast("Name geändert."); } const p = { id: uid(), name: n }; people.push(p); if (savePeople(p.id)) location.reload(); };
-$("save-file").onclick = () => { const a = document.createElement("a"), u = URL.createObjectURL(new Blob([JSON.stringify({ app: "kalorientagebuch", ...S })], { type: "application/json" })); a.href = u; a.download = `calorifit-${me.name.replace(/[^\p{L}\d]+/gu, "-")}-${today()}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(u), 5000); };
+$("save-file").onclick = () => { const a = document.createElement("a"), u = URL.createObjectURL(new Blob([JSON.stringify({ app: "kalorientagebuch", ...S })], { type: "application/json" })); a.href = u; a.download = `calorifit-${me.name.replace(/[^\p{L}\d]+/gu, "-")}-${today()}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(u), 5000); store.set(SAVED, today()); drawSaved(); };
 $("load-file").onchange = async e => {
   const f = e.target.files[0]; e.target.value = ""; if (!f) return;
   try {

@@ -13,7 +13,9 @@
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 [hidden]{display:none!important}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Lexend,"Trebuchet MS",sans-serif;overflow-x:clip;font-variant-numeric:tabular-nums}
+::selection{background:var(--mint);color:var(--deep)}
+#d-title{outline:none;box-shadow:none}
+body{margin:0;accent-color:var(--btn);caret-color:var(--btn);background:var(--bg);color:var(--ink);font:16px/1.5 Lexend,"Trebuchet MS",sans-serif;overflow-x:clip;font-variant-numeric:tabular-nums}
 h1,h2,h3,p{margin:0}h1{font-size:28px;line-height:1.15;font-weight:600}h2{font-size:20px;line-height:1.2;font-weight:600}h3{font-size:18px;font-weight:600}
 button,input,select{font:inherit;color:inherit}b{font-weight:600}
 button{min-height:44px;padding:8px 16px;border:0;border-radius:14px;background:var(--field);cursor:pointer;font-weight:500}
@@ -52,6 +54,7 @@ nav #scan{margin-left:auto;background:var(--mint);color:var(--deep);font-weight:
 .mac{display:grid;gap:16px}#macros .row{padding-bottom:4px}
 .bar{height:8px;border-radius:4px;background:#ffffff2e;overflow:hidden}.bar i{display:block;height:100%;background:#fff;border-radius:4px}
 .sum{display:grid;grid-template-columns:1fr 1fr;gap:12px;font-size:14px}.sum b{display:block;font-size:24px;line-height:1.2}
+#start{display:grid;gap:12px;font-size:15px}#ios{border:1px solid #ffffff59;border-radius:14px;padding:12px;font-size:14px}
 .hero .main{background:#fff;color:#0d5a44}
 .meals{margin-top:-48px;padding-bottom:16px}.meals>div{background:var(--card);border-radius:28px;padding:8px 20px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:40px;align-items:start}
 .meals section{padding-block:12px}
@@ -82,10 +85,10 @@ footer{padding-block:24px 48px;color:var(--soft);font-size:14px;display:grid;gap
 #toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);display:flex;align-items:center;gap:12px;background:var(--btn);color:var(--btnink);border-radius:16px;padding:8px 8px 8px 16px;width:max-content;max-width:92vw;z-index:9}#toast button{flex:none;background:none;text-decoration:underline}
 @media(hover:hover){.item:hover{background:var(--field)}.meal button:hover,.file:hover{background:var(--line)}}
 @media(prefers-reduced-motion:reduce){#ring circle,button,.file{transition:none}}
-@media(max-width:360px){#days{gap:0;margin-inline:-6px}}
 @media(max-width:680px){
-.hero,.two,.meals>div{grid-template-columns:minmax(0,1fr)}.hero{padding-block:16px 68px}#ring{max-width:272px}
-.sum{text-align:center}#macros{grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}#macros .row{display:block;font-size:13px;line-height:1.4}#macros b{display:block;font-size:14px}
+.two,.meals>div{grid-template-columns:minmax(0,1fr)}.hero{grid-template-columns:minmax(0,1fr) minmax(0,200px) minmax(0,1fr);gap:16px 8px;padding-block:12px 64px}
+.hero .mac:not(#macros),.sum{display:contents}#ring{grid-area:1/2}.sum span{grid-row:1;text-align:center;font-size:13px;line-height:1.3}.sum span+span{grid-column:3}.sum b{font-size:19px}#macros,#start{grid-column:1/-1}
+#macros{grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}#macros .row{display:block;font-size:13px;line-height:1.4}#macros b{display:block;font-size:14px}
 .meals{padding-inline:12px}.meals>div{padding:8px 16px}
 .brand{padding-bottom:12px}.daybar{padding-top:0}
 dialog{margin:auto auto 0;border-radius:28px 28px 0 0}dialog>div{padding-bottom:calc(20px + env(safe-area-inset-bottom,0px))}
@@ -95,6 +98,9 @@ nav{display:grid;grid-template-columns:repeat(3,minmax(0,1fr)) minmax(0,1.25fr);
 nav button[aria-current=page]{background:none;color:var(--btn);font-weight:600}nav button[aria-current=page] .ico{stroke-width:2.4}
 nav #scan{margin:0;border-radius:18px}nav #scan .ico{width:26px;height:26px}
 #toast{bottom:calc(88px + env(safe-area-inset-bottom,0px))}}
+@media(max-width:360px){#days{gap:0;margin-inline:-6px}.hero{grid-template-columns:repeat(2,minmax(0,1fr))}#ring{grid-area:1/1/2/3;max-width:200px}.sum span,.sum span+span{grid-area:auto}}
+@media(max-width:300px){nav{grid-template-columns:repeat(4,minmax(0,1fr))}nav button{font-size:12px;padding:4px 0}#days span{width:100%;height:auto;aspect-ratio:1}#macros{grid-template-columns:minmax(0,1fr)}.meal{gap:8px}.meals .item{padding-inline:0}.form{grid-template-columns:minmax(0,1fr)}}
+.hero.first{grid-template-columns:minmax(0,560px);justify-content:center}.first #ring{display:none}.first #start{grid-column:1;font-size:17px;gap:16px}
 </style></head><body>
 <div class="top brand"><claude-header><span class="logo"><svg viewBox="0 0 32 32" fill="none" stroke-width="4.8" stroke-linecap="round" aria-hidden="true"><path d="M24.49 24.49A12 12 0 0 1 16.00 28.00" stroke="#ffb347"/><path d="M10.00 26.39A12 12 0 0 1 4.41 19.11" stroke="#ff7a66"/><path d="M4.41 12.89A12 12 0 0 1 10.00 5.61" stroke="#a99bff"/><path d="M16.00 4.00A12 12 0 0 1 24.49 7.51" stroke="#c3e858"/></svg>CaloriFit</span><span id="who-name"></span></claude-header></div>
 <div class="top navband"><div class="wrap"><nav aria-label="Bereiche">
@@ -108,8 +114,8 @@ nav #scan{margin:0;border-radius:18px}nav #scan .ico{width:26px;height:26px}
  <div class="top"><div class="wrap">
   <div class="row daybar"><button id="prev" aria-label="Eine Woche zurück"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><h1 id="dayname"></h1><button id="next" aria-label="Eine Woche vor"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button></div>
   <div id="days"></div>
-  <div class="hero"><svg id="ring" viewBox="0 0 260 260" role="img"><g transform="rotate(-90 130 130)"><circle cx="130" cy="130" r="112" stroke="#ffffff24"/><circle id="r-f" cx="130" cy="130" r="112" pathLength="100" stroke="#ffb347"/><circle id="r-m" cx="130" cy="130" r="112" pathLength="100" stroke="#ff7a66"/><circle id="r-a" cx="130" cy="130" r="112" pathLength="100" stroke="#a99bff"/><circle id="r-s" cx="130" cy="130" r="112" pathLength="100" stroke="#c3e858"/></g><text id="r-num" x="130" y="140" font-size="56" font-weight="600" letter-spacing="-1.5"></text><text id="r-sub" x="130" y="168" font-size="17"></text></svg>
-   <div class="mac"><div class="sum" id="sum"></div><div id="macros" class="mac"></div><button id="setup" class="main">Kalorienbedarf ausrechnen</button></div></div>
+  <div class="hero" id="hero"><svg id="ring" viewBox="0 0 260 260" role="img"><g transform="rotate(-90 130 130)"><circle cx="130" cy="130" r="112" stroke="#ffffff24"/><circle id="r-f" cx="130" cy="130" r="112" pathLength="100" stroke="#ffb347"/><circle id="r-m" cx="130" cy="130" r="112" pathLength="100" stroke="#ff7a66"/><circle id="r-a" cx="130" cy="130" r="112" pathLength="100" stroke="#a99bff"/><circle id="r-s" cx="130" cy="130" r="112" pathLength="100" stroke="#c3e858"/></g><text id="r-num" x="130" y="140" font-size="56" font-weight="600" letter-spacing="-1.5"></text><text id="r-sub" x="130" y="168" font-size="17"></text></svg>
+   <div class="mac"><div class="sum" id="sum"></div><div id="macros" class="mac"></div><div id="start" hidden><p>Rechne zuerst aus, wie viel du am Tag essen kannst. Dafür brauchst du nur Alter, Größe und Gewicht.</p><p id="ios" hidden>Am iPhone zuerst: Tippe in Safari auf „Teilen“ und dann auf „Zum Home-Bildschirm“. Trag erst in der App vom Home-Bildschirm etwas ein, denn Safari kann Einträge nach einigen Tagen löschen.</p><button id="setup" class="main">Kalorienbedarf ausrechnen</button></div></div></div>
  </div></div>
  <div class="wrap meals"><div id="meals"></div></div>
 </div>
@@ -134,9 +140,10 @@ nav #scan{margin:0;border-radius:18px}nav #scan .ico{width:26px;height:26px}
   <p>Alles bleibt nur auf diesem Gerät, in diesem Browser. Lade ab und zu eine Sicherung herunter.</p>
   <label>Wer benutzt die App?<select id="who"></select></label>
   <form id="who-form" class="row"><input id="who-new" style="flex:1 1 200px" maxlength="30" placeholder="Name" aria-label="Name der Person" required><button id="who-add">Person hinzufügen</button><button id="who-rename" class="txt">Aktuelle umbenennen</button></form>
-  <div class="row"><button id="save-file">Sicherung herunterladen</button><label class="file">Sicherung laden<input type="file" id="load-file" accept=".json,application/json"></label></div></section></div>
+  <p id="saved" class="soft"></p><div class="row"><button id="save-file">Sicherung herunterladen</button><label class="file">Sicherung laden<input type="file" id="load-file" accept=".json,application/json"></label></div></section></div>
 </main>
-<footer class="wrap"><details id="version"><summary>CaloriFit, Version 1.6 vom 27. Dezember 2026</summary>
+<footer class="wrap"><details id="version"><summary>CaloriFit, Version 1.7 vom 27. Dezember 2026</summary>
+<h3>1.7, 27. Dezember 2026</h3><ul><li>Erster Start erklärt, was zu tun ist, mit Hinweis fürs iPhone</li><li>Kompakterer Tagesring: die Mahlzeiten sind früher zu sehen</li><li>Unter „Bedarf“ steht, wann du zuletzt gesichert hast</li><li>Schneller bei vielen Einträgen, besser lesbar bei starker Vergrößerung</li></ul>
 <h3>1.6, 27. Dezember 2026</h3><ul><li>Fehler stehen direkt am betroffenen Feld</li><li>Knöpfe reagieren sichtbar auf Antippen, Eingabefelder sind besser zu erkennen</li><li>Wochendiagramm mit Erklärung der Farben</li><li>Schrift liegt in der App: keine Verbindung zu Google, auch offline gleiches Aussehen</li></ul>
 <h3>1.5, 27. Dezember 2026</h3><ul><li>Neues Design in Blattgrün mit neuem Logo</li><li>Der Tagesring zeigt jede Mahlzeit in ihrer eigenen Farbe</li><li>Wochenleiste: jeden Tag direkt antippen</li></ul>
 <h3>1.4, 27. Dezember 2026</h3><ul><li>Neues Logo und App-Symbol</li><li>Navigation am Handy unten, mit großem Knopf zum Scannen</li><li>Kompakteres Tagebuch mit Symbolen für die Mahlzeiten</li></ul>
@@ -146,9 +153,9 @@ nav #scan{margin:0;border-radius:18px}nav #scan .ico{width:26px;height:26px}
 <h3>1.0, 27. Dezember 2026</h3><ul><li>Tagebuch, Kalorienbedarf, Gewichtsverlauf, Scannen und eigene Eingaben</li></ul>
 </details><p>Produktdaten: <a href="https://world.openfoodfacts.org">Open Food Facts</a>, Lizenz <a href="https://opendatacommons.org/licenses/odbl/1-0/">ODbL</a>. Die Angaben stammen von Freiwilligen, im Zweifel gilt die Packung.</p></footer>
 <dialog id="dlg" aria-labelledby="d-title"><div>
- <div class="row sp"><h2 id="d-title">Hinzufügen</h2><button id="d-close" aria-label="Schließen">Schließen</button></div>
+ <div class="row sp"><h2 id="d-title" tabindex="-1" autofocus>Hinzufügen</h2><button id="d-close" aria-label="Schließen">Schließen</button></div>
  <label>Mahlzeit<select id="d-meal"></select></label>
- <div class="seg" id="d-seg"><button data-m="suche">Suchen</button><button data-m="scan">Scannen</button><button data-m="eigen">Eigene Eingabe</button></div>
+ <div class="seg" id="d-seg"><button data-m="suche">Suchen</button><button data-m="scan">Scannen</button><button data-m="eigen">Eigenes</button></div>
  <div id="m-suche" style="display:grid;gap:12px"><input id="q" type="search" placeholder="Lebensmittel suchen" aria-label="Lebensmittel suchen" autocomplete="off"><div id="hits"></div></div>
  <div id="m-scan" style="display:grid;gap:12px" hidden>
   <div class="cam" id="cam" hidden><video id="vid" playsinline muted></video></div>
