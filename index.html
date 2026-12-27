@@ -4,9 +4,10 @@
 <meta name="claude:search" content="Kalorienzähler und Ernährungstagebuch auf Deutsch, ähnlich wie Yazio: Kalorienbedarf berechnen, Mahlzeiten eintragen, Barcodes, Nährwerttabellen und Teller fotografieren, eigene Lebensmittel anlegen und das Gewicht mit Verlaufskurve verfolgen. Ein Ring aus vier Mahlzeitenfarben auf blattgrünem Grund zeigt, wie viele Kalorien heute übrig sind. Calorie counter, food diary, weight tracker.">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon-192.png"><link rel="apple-touch-icon" href="icon-192.png"><meta name="theme-color" content="#0d5a44">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lexend:wght@400;500;600&display=swap">
+<link rel="preload" href="lexend.woff2" as="font" type="font/woff2" crossorigin>
 <style>
-:root{color-scheme:light dark;--bg:light-dark(#f1f6f2,#07211a);--card:light-dark(#fff,#0e3126);--ink:light-dark(#0a2e23,#ecf7f0);--soft:light-dark(#527065,#a3c2b5);--line:light-dark(#dde8e1,#1f4a3b);--field:light-dark(#e8f1eb,#174234);
+@font-face{font-family:Lexend;font-weight:100 900;font-display:swap;src:url(lexend.woff2) format("woff2")}
+:root{color-scheme:light dark;--bg:light-dark(#f1f6f2,#07211a);--card:light-dark(#fff,#0e3126);--ink:light-dark(#0a2e23,#ecf7f0);--soft:light-dark(#527065,#a3c2b5);--line:light-dark(#dde8e1,#1f4a3b);--field:light-dark(#e8f1eb,#174234);--edge:light-dark(#7a9287,#6f9384);
 --hero:light-dark(#0d5a44,#0a4333);--mint:#3ddc97;--deep:#06261c;--btn:light-dark(#0d5a44,#3ddc97);--btnink:light-dark(#fff,#06261c);--red:light-dark(#c4321f,#ff9a8a);
 --f:#ffb347;--m:#ff7a66;--a:#a99bff;--s:#c3e858}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
@@ -19,7 +20,9 @@ button{min-height:44px;padding:8px 16px;border:0;border-radius:14px;background:v
 button.main{background:var(--btn);color:var(--btnink)}button:disabled{opacity:.4;cursor:default}
 button.txt{background:none;padding-inline:8px;text-decoration:underline;text-underline-offset:3px}
 :focus-visible{outline:3px solid var(--mint);outline-offset:2px;box-shadow:0 0 0 2px var(--deep)}
-input,select{width:100%;min-height:48px;padding:8px 12px;border:1.5px solid var(--line);border-radius:14px;background:var(--card);font-size:16px}
+input,select{width:100%;min-height:48px;padding:8px 12px;border:1.5px solid var(--edge);border-radius:14px;background:var(--card);font-size:16px}
+input[aria-invalid=true],select[aria-invalid=true]{border:2px solid var(--red)}.ferr{color:var(--red);font-size:14px;font-weight:500}
+button,.file,summary,select{touch-action:manipulation;-webkit-tap-highlight-color:transparent;transition:filter .12s,opacity .12s}button:not(:disabled):active,.file:active{filter:brightness(.86);opacity:.85}
 label{display:grid;gap:4px;align-content:end;font-size:14px;font-weight:500}
 .wrap{max-width:1040px;margin:auto;padding-inline:max(5vw,16px)}
 .row{display:flex;gap:12px;align-items:center;flex-wrap:wrap}.sp{justify-content:space-between}
@@ -66,7 +69,7 @@ main .page{padding-block:28px 48px}
 .result{background:var(--hero);color:#fff;border-radius:28px;padding:24px;display:grid;gap:16px}
 .result dl{margin:0;display:grid;grid-template-columns:1fr auto;gap:8px 12px}.result dd{margin:0;font-weight:600;text-align:right}
 #chart{width:100%;height:270px;display:block}#chart text{fill:var(--soft);font-size:13px}
-.week{position:relative;display:flex;gap:8px;height:200px}.week div{flex:1;display:flex;flex-direction:column;justify-content:flex-end;gap:4px;text-align:center;font-size:13px}.week i{display:flex;flex-direction:column-reverse;border-radius:8px;overflow:hidden;background:var(--field);min-height:4px}.week span{position:relative;z-index:1;background:var(--bg);align-self:center;padding-inline:2px;line-height:1.2}.week hr{position:absolute;inset:auto 0 var(--y);margin:0;border:0;border-top:2px dashed var(--ink)}.week u{display:block;flex-basis:0}
+.week{position:relative;display:flex;gap:8px;height:200px}.week div{flex:1;display:flex;flex-direction:column;justify-content:flex-end;gap:4px;text-align:center;font-size:13px}.week i{display:flex;flex-direction:column-reverse;border-radius:8px;overflow:hidden;background:var(--field);min-height:4px}.week span{position:relative;z-index:1;background:var(--bg);align-self:center;padding-inline:2px;line-height:1.2}.week hr{position:absolute;inset:auto 0 var(--y);margin:0;border:0;border-top:2px dashed var(--ink)}.key{display:flex;flex-wrap:wrap;gap:4px 16px;margin-top:12px;font-size:14px}.key span{display:flex;align-items:center;gap:8px}.key i{width:12px;height:12px;border-radius:50%;background:var(--c)}.week u{display:block;flex-basis:0}
 
 /* Eintragen */
 dialog{border:0;padding:0;background:var(--bg);color:var(--ink);width:min(560px,100%);max-width:100%;border-radius:28px;height:min(760px,94dvh);max-height:94dvh}
@@ -76,9 +79,10 @@ dialog>div{padding:20px;display:grid;gap:16px;align-content:start}
 .cam{position:relative;border-radius:20px;overflow:hidden;background:var(--deep);aspect-ratio:4/3}.cam video{width:100%;height:100%;object-fit:cover;display:block}.cam::after{content:"";position:absolute;inset:28% 12%;border:3px solid var(--mint);border-radius:16px}
 .file{display:flex;align-items:center;justify-content:center;text-align:center;min-height:48px;padding:8px 16px;border-radius:14px;background:var(--field);font-size:16px;cursor:pointer}.file:focus-within{outline:3px solid var(--mint)}.file input{position:absolute;opacity:0;width:1px;min-height:1px;height:1px;padding:0}
 footer{padding-block:24px 48px;color:var(--soft);font-size:14px;display:grid;gap:8px}footer h3{font-size:15px;margin-top:8px}footer ul{margin:4px 0;padding-left:20px}footer a{color:inherit}summary{min-height:44px;display:flex;align-items:center;cursor:pointer;text-decoration:underline;text-underline-offset:3px}
-#toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);display:flex;align-items:center;gap:12px;background:var(--btn);color:var(--btnink);border-radius:16px;padding:8px 8px 8px 16px;width:max-content;max-width:92vw;z-index:9}#toast button{background:none;text-decoration:underline}
+#toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);display:flex;align-items:center;gap:12px;background:var(--btn);color:var(--btnink);border-radius:16px;padding:8px 8px 8px 16px;width:max-content;max-width:92vw;z-index:9}#toast button{flex:none;background:none;text-decoration:underline}
 @media(hover:hover){.item:hover{background:var(--field)}.meal button:hover,.file:hover{background:var(--line)}}
-@media(prefers-reduced-motion:reduce){#ring circle{transition:none}}
+@media(prefers-reduced-motion:reduce){#ring circle,button,.file{transition:none}}
+@media(max-width:360px){#days{gap:0;margin-inline:-6px}}
 @media(max-width:680px){
 .hero,.two,.meals>div{grid-template-columns:minmax(0,1fr)}.hero{padding-block:16px 68px}#ring{max-width:272px}
 .sum{text-align:center}#macros{grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}#macros .row{display:block;font-size:13px;line-height:1.4}#macros b{display:block;font-size:14px}
@@ -111,9 +115,9 @@ nav #scan{margin:0;border-radius:18px}nav #scan .ico{width:26px;height:26px}
 </div>
 <div id="verlauf" class="wrap page" hidden>
  <div class="two"><div style="display:grid;gap:16px"><h1>Gewicht</h1><div><span class="big" id="wnow">–</span><p id="wsay" class="soft"></p></div>
-  <form id="wform" class="form"><label>Gewicht in kg<input id="w-kg" inputmode="decimal" placeholder="z. B. 78,4" required></label><label>Datum<input id="w-day" type="date"></label><p class="err all" id="w-err" hidden></p><button class="main all">Gewicht speichern</button></form></div>
+  <form id="wform" class="form"><label>Gewicht in kg<input id="w-kg" inputmode="decimal" placeholder="z. B. 78,4" required></label><label>Datum<input id="w-day" type="date"></label><button class="main all">Gewicht speichern</button></form></div>
   <div><svg id="chart" role="img" aria-label="Gewichtsverlauf"></svg><p class="soft" id="chartnote"></p></div></div>
- <div class="two" style="margin-top:44px"><div><h2>Gegessen, letzte 7 Tage</h2><p class="soft" id="weeksay" style="margin-bottom:12px"></p><div class="week" id="week"></div></div><div><h2>Einträge</h2><div id="wlist"></div></div></div>
+ <div class="two" style="margin-top:44px"><div><h2>Gegessen, letzte 7 Tage</h2><p class="soft" id="weeksay" style="margin-bottom:12px"></p><div class="week" id="week"></div><div class="key" id="weekkey"></div></div><div><h2>Einträge</h2><div id="wlist"></div></div></div>
 </div>
 <div id="profil" class="wrap page" hidden><div class="two">
  <form id="pform" class="form"><h1 class="all">Dein Kalorienbedarf</h1>
@@ -124,8 +128,7 @@ nav #scan{margin:0;border-radius:18px}nav #scan .ico{width:26px;height:26px}
   <label class="all">Bewegung im Alltag<select id="p-act"><option value="1.2">Kaum: viel Sitzen, kein Sport</option><option value="1.375">Leicht: Sport 1–2 Mal pro Woche</option><option value="1.55">Mittel: Sport 3–5 Mal pro Woche</option><option value="1.725">Viel: fast täglich Sport</option><option value="1.9">Sehr viel: körperliche Arbeit und Sport</option></select></label>
   <label class="all">Ziel<select id="p-rate"><option value="-0.75">Abnehmen, 0,75 kg pro Woche</option><option value="-0.5">Abnehmen, 0,5 kg pro Woche</option><option value="-0.25">Abnehmen, 0,25 kg pro Woche</option><option value="0" selected>Gewicht halten</option><option value="0.25">Zunehmen, 0,25 kg pro Woche</option><option value="0.5">Zunehmen, 0,5 kg pro Woche</option></select></label>
   <label class="all">Zielgewicht in kg (freiwillig)<input id="p-goal" inputmode="decimal"></label>
-  <label class="all">Eigenes Tagesziel in kcal (freiwillig, ersetzt die Rechnung)<input id="p-own" inputmode="numeric"></label>
-  <p class="err all" id="p-err" hidden></p><button class="main all">Bedarf speichern</button></form>
+  <label class="all">Eigenes Tagesziel in kcal (freiwillig, ersetzt die Rechnung)<input id="p-own" inputmode="numeric"></label><button class="main all">Bedarf speichern</button></form>
  <div class="result" id="result"></div></div>
  <section id="daten" hidden style="margin-top:44px;display:grid;gap:16px;max-width:560px"><h2>Personen und Daten</h2>
   <p>Alles bleibt nur auf diesem Gerät, in diesem Browser. Lade ab und zu eine Sicherung herunter.</p>
@@ -133,7 +136,8 @@ nav #scan{margin:0;border-radius:18px}nav #scan .ico{width:26px;height:26px}
   <form id="who-form" class="row"><input id="who-new" style="flex:1 1 200px" maxlength="30" placeholder="Name" aria-label="Name der Person" required><button id="who-add">Person hinzufügen</button><button id="who-rename" class="txt">Aktuelle umbenennen</button></form>
   <div class="row"><button id="save-file">Sicherung herunterladen</button><label class="file">Sicherung laden<input type="file" id="load-file" accept=".json,application/json"></label></div></section></div>
 </main>
-<footer class="wrap"><details id="version"><summary>CaloriFit, Version 1.5 vom 27. Dezember 2026</summary>
+<footer class="wrap"><details id="version"><summary>CaloriFit, Version 1.6 vom 27. Dezember 2026</summary>
+<h3>1.6, 27. Dezember 2026</h3><ul><li>Fehler stehen direkt am betroffenen Feld</li><li>Knöpfe reagieren sichtbar auf Antippen, Eingabefelder sind besser zu erkennen</li><li>Wochendiagramm mit Erklärung der Farben</li><li>Schrift liegt in der App: keine Verbindung zu Google, auch offline gleiches Aussehen</li></ul>
 <h3>1.5, 27. Dezember 2026</h3><ul><li>Neues Design in Blattgrün mit neuem Logo</li><li>Der Tagesring zeigt jede Mahlzeit in ihrer eigenen Farbe</li><li>Wochenleiste: jeden Tag direkt antippen</li></ul>
 <h3>1.4, 27. Dezember 2026</h3><ul><li>Neues Logo und App-Symbol</li><li>Navigation am Handy unten, mit großem Knopf zum Scannen</li><li>Kompakteres Tagebuch mit Symbolen für die Mahlzeiten</li></ul>
 <h3>1.3, 27. Dezember 2026</h3><ul><li>Die App heißt jetzt CaloriFit</li></ul>
@@ -162,7 +166,7 @@ nav #scan{margin:0;border-radius:18px}nav #scan .ico{width:26px;height:26px}
   <label>Kohlenhydrate (g)<input id="e-c" inputmode="decimal"></label><label>Fett (g)<input id="e-f" inputmode="decimal"></label>
   <label id="e-gl" class="all">Übliche Portion (g oder ml)<input id="e-g" inputmode="decimal" placeholder="100"></label>
   <label class="all">Barcode (freiwillig)<input id="e-code" inputmode="numeric"></label>
-  <p class="soft all" id="e-note"></p><p class="err all" id="e-err" hidden></p>
+  <p class="soft all" id="e-note"></p>
   <button class="main all">Speichern und Menge wählen</button></form>
  <form id="m-menge" style="display:grid;gap:16px" hidden><div><h3 id="g-name"></h3><p class="soft" id="g-per"></p></div>
   <label><span id="g-lab">Menge</span><input id="g-amt" inputmode="decimal" required></label><div class="row chips" id="g-chips"></div>

@@ -1,5 +1,5 @@
 // Zuerst Netz (damit Updates sofort ankommen), ohne Verbindung die gespeicherte Fassung
-const C = "kalorien-app", FILES = ["./", "app.js", "lebensmittel.js", "produkte.csv", "zxing.min.js", "manifest.webmanifest", "icon-192.png"];
+const C = "kalorien-app", FILES = ["./", "app.js", "lebensmittel.js", "produkte.csv", "zxing.min.js", "lexend.woff2", "manifest.webmanifest", "icon-192.png"];
 self.addEventListener("install", e => e.waitUntil(caches.open(C).then(c => c.addAll(FILES)).then(() => self.skipWaiting())));
 self.addEventListener("activate", e => e.waitUntil(self.clients.claim()));
 self.addEventListener("fetch", e => {

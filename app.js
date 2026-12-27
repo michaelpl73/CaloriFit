@@ -167,46 +167,57 @@ function drawChart() {
 }
 const chartRO = new ResizeObserver(() => tab === "verlauf" && drawChart()); chartRO.observe($("chart"));
 
+/* ---------- Fehler direkt am Feld ---------- */
+function clearErr(el) { el.removeAttribute("aria-invalid"); el.removeAttribute("aria-describedby"); $(el.id + "-msg")?.remove(); }
+function fieldErr([id, text]) {
+  const el = $(id); el.closest("form").querySelectorAll("[aria-invalid]").forEach(clearErr);
+  const m = document.createElement("span"); m.id = id + "-msg"; m.className = "ferr"; m.setAttribute("role", "alert"); m.textContent = text;
+  el.after(m); el.setAttribute("aria-invalid", "true"); el.setAttribute("aria-describedby", m.id); el.focus();
+}
+document.addEventListener("input", e => { if (e.target.getAttribute("aria-invalid")) clearErr(e.target); });
+
 /* ---------- Profil ---------- */
 let dirty = false;
 const P = ["age", "cm", "kg", "goal", "own"];
 function fillProfile() { const p = S.profile; if (!p || dirty) return; for (const k of P) $("p-" + k).value = p[k] ? String(p[k]).replace(".", ",") : ""; const w = lastWeight(); if (w) $("p-kg").value = String(w).replace(".", ","); for (const k of ["sex", "act", "rate"]) $("p-" + k).value = String(p[k]); }
 function readProfile() {
   const p = { sex: $("p-sex").value, act: +$("p-act").value, rate: +$("p-rate").value }; for (const k of P) p[k] = num($("p-" + k).value);
-  if (!(p.age >= 14 && p.age <= 100)) return "Bitte ein Alter zwischen 14 und 100 eingeben.";
-  if (!(p.cm >= 120 && p.cm <= 230)) return "Bitte die Größe in cm eingeben, zum Beispiel 175.";
-  if (!(p.kg >= 30 && p.kg <= 350)) return "Bitte das Gewicht in kg eingeben, zum Beispiel 78,4.";
+  if (!(p.age >= 14 && p.age <= 100)) return ["p-age", "Bitte ein Alter zwischen 14 und 100 eingeben."];
+  if (!(p.cm >= 120 && p.cm <= 230)) return ["p-cm", "Bitte in cm eingeben, zum Beispiel 175."];
+  if (!(p.kg >= 30 && p.kg <= 350)) return ["p-kg", "Bitte in kg eingeben, zum Beispiel 78,4."];
   if (isNaN(p.goal)) p.goal = null; if (isNaN(p.own)) p.own = null;
   if (p.goal !== null) {
     const min = 18.5 * (p.cm / 100) ** 2;
-    if (!(p.goal >= 30 && p.goal <= 350)) return "Bitte ein Zielgewicht in kg eingeben oder das Feld leer lassen.";
-    if (p.rate <= 0 && p.goal < min) return `Bei deiner Größe beginnt der Normalbereich bei ${kg(min)}. Bitte wähle kein niedrigeres Ziel.`;
-    if (p.rate < 0 && p.goal > p.kg || p.rate > 0 && p.goal < p.kg) return "Zielgewicht und Ziel passen nicht zusammen.";
+    if (!(p.goal >= 30 && p.goal <= 350)) return ["p-goal", "Bitte ein Zielgewicht in kg eingeben oder das Feld leer lassen."];
+    if (p.rate <= 0 && p.goal < min) return ["p-goal", `Bei deiner Größe beginnt der Normalbereich bei ${kg(min)}. Bitte wähle kein niedrigeres Ziel.`];
+    if (p.rate < 0 && p.goal > p.kg || p.rate > 0 && p.goal < p.kg) return ["p-goal", p.rate < 0 ? "Zum Abnehmen muss das Zielgewicht unter deinem Gewicht liegen." : "Zum Zunehmen muss das Zielgewicht über deinem Gewicht liegen."];
   }
-  if (p.own !== null && !(p.own >= 1200 && p.own <= 6000)) return "Das eigene Tagesziel muss zwischen 1.200 und 6.000 kcal liegen.";
+  if (p.own !== null && !(p.own >= 1200 && p.own <= 6000)) return ["p-own", "Das eigene Tagesziel muss zwischen 1.200 und 6.000 kcal liegen."];
   return p;
 }
 function drawResult() {
   const p = readProfile(), r = $("result");
-  if (typeof p === "string") { r.innerHTML = `<h2>Dein Tagesziel</h2><p>Füll Alter, Größe und Gewicht aus, dann steht hier dein Bedarf.</p>`; return; }
+  if (Array.isArray(p)) { r.innerHTML = `<h2>Dein Tagesziel</h2><p>${["age", "cm", "kg"].some(k => !$("p-" + k).value.trim()) ? "Füll Alter, Größe und Gewicht aus, dann steht hier dein Bedarf." : esc(p[1])}</p>`; return; }
   const c = calc(p, p.kg);
   let eta = ""; if (p.goal && c.rate && !p.own) { const wk = Math.abs(p.kg - p.goal) / Math.abs((c.goal - c.tdee) / 1100); if (isFinite(wk) && wk > 0) eta = `<p>Bei diesem Tempo erreichst du ${kg(p.goal)} in etwa ${fmt(Math.ceil(wk))} Wochen.</p>`; }
   r.innerHTML = `<h2>Dein Tagesziel</h2><div><span class="big">${fmt(c.goal)}</span> kcal</div>${eta}<dl><dt>Grundumsatz in Ruhe</dt><dd>${fmt(c.bmr)} kcal</dd><dt>Verbrauch mit Bewegung</dt><dd>${fmt(c.tdee)} kcal</dd><dt>Eiweiß</dt><dd>${fmt(c.p)} g</dd><dt>Kohlenhydrate</dt><dd>${fmt(c.c)} g</dd><dt>Fett</dt><dd>${fmt(c.f)} g</dd><dt>BMI</dt><dd>${fmt(c.bmi, 1)}</dd></dl>${c.notes.map(n => `<p><b>${n}</b></p>`).join("")}<p style="font-size:14px">Schätzung nach der Mifflin-St.-Jeor-Formel. Mit jedem neuen Gewicht rechnet die App neu. In der Schwangerschaft, Stillzeit oder bei Krankheiten bitte ärztlich klären.</p>`;
 }
 $("pform").addEventListener("input", () => { dirty = true; drawResult(); });
 $("pform").onsubmit = async e => {
-  e.preventDefault(); const p = readProfile(), bad = typeof p === "string"; $("p-err").hidden = !bad; if (bad) return $("p-err").textContent = p;
+  e.preventDefault(); const p = readProfile(); if (Array.isArray(p)) return fieldErr(p);
   if (!await put("profile", 0, p)) return; if (lastWeight() !== p.kg) await put("weights", today(), { kg: p.kg });
   dirty = false; tab = "heute"; render(); scrollTo(0, 0); toast("Tagesziel gespeichert.");
 };
 $("wform").onsubmit = async e => {
-  e.preventDefault(); const w = num($("w-kg").value), d = $("w-day").value || today(), bad = !(w >= 30 && w <= 350) || d > today(); $("w-err").hidden = !bad;
-  if (bad) return $("w-err").textContent = "Bitte ein Gewicht zwischen 30 und 350 kg und kein Datum in der Zukunft eingeben.";
+  e.preventDefault(); const w = num($("w-kg").value), d = $("w-day").value || today();
+  if (!(w >= 30 && w <= 350)) return fieldErr(["w-kg", "Bitte ein Gewicht zwischen 30 und 350 kg eingeben."]);
+  if (d > today()) return fieldErr(["w-day", "Das Datum darf nicht in der Zukunft liegen."]);
   const old = S.weights[d]; if (await put("weights", d, { kg: w })) { $("w-kg").value = ""; $("w-day").value = today(); fillProfile(); toast(`${kg(w)} gespeichert.`, () => put("weights", d, old || null)); }
 };
 
 /* ---------- Dialog ---------- */
 const dlg = $("dlg"); let mode = "suche", food = null, editId = null, stream = null, scanId = 0;
+$("weekkey").innerHTML = MEALS.map(([m, n]) => `<span><i style="--c:var(--${m})"></i>${n}</span>`).join("");
 $("d-meal").innerHTML = MEALS.map(([v, n]) => `<option value="${v}">${n}</option>`).join("");
 function show(m) {
   if (m !== "scan") stopCam(); mode = m;
@@ -215,8 +226,8 @@ function show(m) {
   if (m === "suche") hits();
 }
 function openAdd(meal, m = "suche") { if (!ready) return toast("Noch nicht geladen, bitte kurz warten."); editId = null; food = null; $("d-title").textContent = "Hinzufügen"; $("d-meal").value = meal || mealNow(); $("q").value = ""; msg(""); clearOwn(); show(m); if (!dlg.open) dlg.showModal(); }
-const clearOwn = () => { $("m-eigen").reset(); $("e-note").textContent = ""; $("e-err").hidden = true; $("e-gl").hidden = false; };
-dlg.addEventListener("close", () => { stopCam(); scanId++; });
+const clearOwn = () => { $("m-eigen").reset(); $("e-note").textContent = ""; $("m-eigen").querySelectorAll("[aria-invalid]").forEach(clearErr); $("e-gl").hidden = false; };
+dlg.addEventListener("close", () => { stopCam(); scanId++; setTimeout(() => { if (document.activeElement === document.body && tab === "heute") $("meals").querySelector(`[data-add="${$("d-meal").value}"]`)?.focus({ preventScroll: true }); }, 60); });
 $("d-close").onclick = () => dlg.close();
 dlg.onclick = e => { if (e.target === dlg) dlg.close(); };
 $("d-seg").onclick = e => { const m = e.target.dataset.m; if (m) show(m); };
@@ -258,12 +269,12 @@ $("m-menge").onsubmit = async e => {
 };
 $("e-mode").onchange = () => $("e-gl").hidden = $("e-mode").value === "1";
 $("m-eigen").onsubmit = async e => {
-  e.preventDefault(); const er = t => { $("e-err").hidden = !t; $("e-err").textContent = t; }; er("");
-  const v = {}; for (const x of "kpcf") { const s = $("e-" + x).value.trim(); v[x] = s ? num(s) : 0; if (!(v[x] >= 0)) return er("Bitte nur Zahlen eingeben."); }
+  e.preventDefault(); const er = (id, t) => fieldErr(["e-" + id, t]);
+  const v = {}; for (const x of "kpcf") { const s = $("e-" + x).value.trim(); v[x] = s ? num(s) : 0; if (!(v[x] >= 0)) return er(x, "Bitte eine Zahl eingeben."); }
   const g = $("e-mode").value === "100", po = num($("e-g").value), code = $("e-code").value.replace(/\D/g, "");
-  if (!$("e-name").value.trim()) return er("Bitte einen Namen eingeben.");
-  if (g && v.k > 900) return er("Mehr als 900 kcal pro 100 g gibt es nicht. Meinst du die ganze Portion?"); if (v.k > 10000) return er("Das sind zu viele Kalorien.");
-  if (g && v.p + v.c + v.f > 101) return er("Eiweiß, Kohlenhydrate und Fett ergeben zusammen mehr als 100 g.");
+  if (!$("e-name").value.trim()) return er("name", "Bitte einen Namen eingeben.");
+  if (g && v.k > 900) return er("k", "Mehr als 900 kcal pro 100 g gibt es nicht. Meinst du die ganze Portion?"); if (v.k > 10000) return er("k", "Das sind zu viele Kalorien.");
+  if (g && v.p + v.c + v.f > 101) return er("p", "Eiweiß, Kohlenhydrate und Fett ergeben zusammen mehr als 100 g.");
   const f = { n: $("e-name").value.trim(), ...v, unit: g ? "g" : "x", g: g ? (po > 0 ? po : 100) : 1, ...(code ? { code } : {}) };
   const same = own().find(x => code && x.code === code), id = same?.id || uid();
   if (await put("foods", id, f)) amount({ ...f, id, own: true });
@@ -362,7 +373,7 @@ if (!window.claude && "serviceWorker" in navigator) { navigator.serviceWorker.re
 let tt, undo;
 function toast(t, u) { clearTimeout(tt); undo = u; $("t-text").textContent = t; $("t-undo").hidden = !u; $("toast").hidden = false; tt = setTimeout(() => $("toast").hidden = true, 6000); }
 $("t-undo").onclick = () => { $("toast").hidden = true; undo?.(); };
-document.querySelector("nav").onclick = e => { const b = e.target.closest("button"), t = b?.dataset.tab; if (b?.id === "scan") return openAdd(null, "scan"); if (t) { tab = t; if (t === "profil") fillProfile(); render(); } };
+document.querySelector("nav").onclick = e => { const b = e.target.closest("button"), t = b?.dataset.tab; if (b?.id === "scan") return openAdd(null, "scan"); if (t) { tab = t; if (t === "profil") fillProfile(); render(); scrollTo(0, 0); } };
 $("setup").onclick = () => { tab = "profil"; render(); scrollTo(0, 0); };
 function go(n) { goDay(shift(day(), n)); }
 function goDay(d) { if (d > today()) d = today(); picked = d === today() ? null : d; if (db && d < from) { from = shift(d, -60); watchEntries(); } render(); }
