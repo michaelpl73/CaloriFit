@@ -1,6 +1,6 @@
 {
 /* Seite und Programm müssen dieselbe Version haben. Bei jeder Änderung hier, in index.html (data-version, ?v=) und in sw.js erhöhen. */
-const VERSION = "1.8.1";
+const VERSION = "1.8.2";
 if (document.documentElement.dataset.version !== VERSION && !window.claude) {
   // Der Browser hat noch eine alte Seite im Zwischenspeicher: frisch holen und einmal neu laden
   let n = 9; try { n = +sessionStorage.getItem("kalorien-neu") || 0; sessionStorage.setItem("kalorien-neu", n + 1); } catch {}
@@ -99,7 +99,7 @@ let sdk = null;
 function loadSDK() {
   return sdk ||= new Promise((ok, no) => { const s = document.createElement("script"); s.src = "anthropic.min.js?v=1.25.0"; s.onload = () => ok(globalThis.Anthropic); s.onerror = () => { s.remove(); sdk = null; no(Object.assign(new Error("SDK"), { code: "offline" })); }; document.head.append(s); });
 }
-const client = async key => new (await loadSDK())({ apiKey: key, dangerouslyAllowBrowser: true, maxRetries: 1, timeout: 90000 });
+const client = async key => new (await loadSDK())({ apiKey: null, authToken: key, dangerouslyAllowBrowser: true, maxRetries: 1, timeout: 90000 });
 function kiCode(e) {
   if (e?.code) return e.code; const A = globalThis.Anthropic; if (!A) return "";
   if (/CORS requests are not allowed/i.test(e?.message || "")) return "cors";
@@ -136,10 +136,11 @@ $("ki-form").onsubmit = async e => {
     try { await (await client(key)).models.retrieve(MODEL); } // kostenlos, prüft nur den Zugang
     catch (x) { if (![403, 404].includes(x?.status)) throw x; note = "Gespeichert. Vorab prüfen ließ sich der Schlüssel nicht, das zeigt erst das erste Foto."; }
     if (!store.set(KI, key)) return kiMsg("Der Schlüssel ließ sich in diesem Browser nicht speichern.");
-    $("ki-key").value = ""; kiMsg(note); await bootAI(); toast("Foto-Schätzung ist eingerichtet."); $("ki-h").focus();
-  } catch (x) { kiMsg(({ key: "Dieser Schlüssel wird nicht angenommen. Prüfe, ob er vollständig kopiert, noch aktiv und nicht abgelaufen ist.", cors: aiText.cors, workspace: aiText.workspace, money: aiText.money, busy: aiText.busy, rate_limited: aiText.busy, offline: "Anthropic ist gerade nicht erreichbar. Prüfe deine Internetverbindung und versuch es noch einmal." })[kiCode(x)] || `Der Schlüssel konnte nicht geprüft werden${x?.status ? ` (Fehler ${x.status})` : ""}. Versuch es in ein paar Minuten noch einmal.`); }
+    $("ki-key").value = ""; $("ki-show").checked = false; $("ki-key").type = "password"; kiMsg(note); await bootAI(); toast("Foto-Schätzung ist eingerichtet."); $("ki-h").focus();
+  } catch (x) { kiMsg(({ key: `Anthropic lehnt diesen Schlüssel ab. Eingefügt sind ${key.length} Zeichen, am Ende „${key.slice(-4)}“. Er ist unvollständig, abgelaufen oder deaktiviert. Erstelle am besten einen neuen und kopiere ihn direkt nach dem Erstellen, nicht aus der Schlüssel-Liste.`, cors: aiText.cors, workspace: aiText.workspace, money: aiText.money, busy: aiText.busy, rate_limited: aiText.busy, offline: "Anthropic ist gerade nicht erreichbar. Prüfe deine Internetverbindung und versuch es noch einmal." })[kiCode(x)] || `Der Schlüssel konnte nicht geprüft werden${x?.status ? ` (Fehler ${x.status})` : ""}. Versuch es in ein paar Minuten noch einmal.`); }
   finally { b.disabled = false; }
 };
+$("ki-show").onchange = e => { $("ki-key").type = e.target.checked ? "text" : "password"; };
 $("ki-del").onclick = () => { store.del(KI); kiMsg(""); bootAI(); toast("Schlüssel von diesem Gerät entfernt."); $("ki-h").focus(); };
 $("ki-go").onclick = () => { dlg.close(); tab = "profil"; fillProfile(); render(); $("ki").scrollIntoView(); $("ki-h").focus({ preventScroll: true }); };
 // Beiliegender Produktkatalog (Barcode;Name;kcal;Eiweiß;KH;Fett;Portion), falls vorhanden
