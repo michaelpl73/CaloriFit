@@ -11,6 +11,12 @@ const today = () => iso(new Date());
 const short = s => date(s).toLocaleDateString("de-DE", { day: "numeric", month: "short" });
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 const MEALS = [["f", "Frühstück"], ["m", "Mittagessen"], ["a", "Abendessen"], ["s", "Snacks"]];
+const icon = d => `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`;
+const PICS = { // Tasse, Suppenschüssel, Speiseglocke, Apfel
+  f: "M4 9h12v6a4 4 0 0 1-4 4H8a4 4 0 0 1-4-4zM16 10h2a2.500 2.500 0 0 1 0 5h-2M8 3v3M12 3v3",
+  m: "M3 12h18a9 9 0 0 1-5 8H8a9 9 0 0 1-5-8zM9 9c-1-2 1-3 0-5M14 9c-1-2 1-3 0-5",
+  a: "M4 16a8 8 0 0 1 16 0zM2.500 19.500h19M12 8V6M10.500 5.500h3",
+  s: "M12 8c-2-1.500-7-1.500-7 4 0 4 3 8 5 8 1 0 1-.5 2-.5s1 .5 2 .5c2 0 5-4 5-8 0-5.500-5-5.500-7-4zM12 8c0-2 1-4 3-5" };
 const mealNow = () => { const h = new Date().getHours(); return h < 11 ? "f" : h < 15 ? "m" : h < 17 ? "s" : h < 22 ? "a" : "s"; };
 
 /* ---------- Speicher: privat pro Person in db, sonst nur in diesem Browser ---------- */
@@ -116,11 +122,11 @@ function drawDay() {
   <circle cx="216" cy="156" r="136" fill="#33112f" opacity=".14"/><circle cx="210" cy="150" r="136" fill="var(--plate)"/><circle cx="210" cy="150" r="120" fill="none" stroke="var(--rim)" stroke-width="16"/>
   ${pct > 0 ? `<circle cx="210" cy="150" r="120" fill="none" stroke="#d5321c" stroke-width="16" stroke-linecap="round" pathLength="100" stroke-dasharray="${pct.toFixed(1)} 200" transform="rotate(-90 210 150)"/>` : ""}
   <circle cx="210" cy="150" r="98" fill="none" stroke="var(--rim)" stroke-width="2"/>
-  <text x="210" y="160" text-anchor="middle" font-size="58" font-weight="700" fill="${over ? "#d5321c" : "#33112f"}">${head}</text><text x="210" y="188" text-anchor="middle" font-size="19" fill="#33112f">${sub}</text>`;
+  <text x="210" y="160" text-anchor="middle" font-size="58" font-weight="600" fill="${over ? "#d5321c" : "#33112f"}">${head}</text><text x="210" y="188" text-anchor="middle" font-size="19" fill="#33112f">${sub}</text>`;
   $("sum").innerHTML = pl ? `<span><b>${fmt(s.k)}</b>kcal gegessen</span><span><b>${fmt(pl.goal)}</b>kcal Tagesziel</span>` : "";
   $("macros").innerHTML = [["Eiweiß", "p"], ["Kohlenhydrate", "c"], ["Fett", "f"]].map(([n, x]) => `<div><div class="row sp"><span>${n}</span><b>${fmt(s[x])}${pl ? " / " + fmt(pl[x]) : ""} g</b></div><div class="bar"><i style="width:${pl ? Math.min(100, s[x] / pl[x] * 100) : 0}%"></i></div></div>`).join("");
   $("setup").hidden = !!pl || !ready;
-  $("meals").innerHTML = MEALS.map(([m, n]) => { const l = list.filter(([, e]) => e.meal === m); return `<section><div class="row sp"><h2>${n}</h2><button data-add="${m}" aria-label="Zu ${n} hinzufügen">Hinzufügen</button></div><p class="soft">${l.length ? fmt(total(l).k) + " kcal" : "Noch nichts eingetragen"}</p>${l.map(([id, e]) => `<button class="item" data-edit="${esc(id)}"><span>${esc(e.n)}<small>${e.unit === "g" ? fmt(e.amt, 1) + " g" : fmt(e.amt, 2) + " Portion" + (e.amt === 1 ? "" : "en")}</small></span><b>${fmt(e.k)} kcal</b></button>`).join("")}</section>`; }).join("");
+  $("meals").innerHTML = MEALS.map(([m, n]) => { const l = list.filter(([, e]) => e.meal === m); return `<section><div class="meal${l.length ? "" : " none"}"><span class="pic">${icon(PICS[m])}</span><h2>${n}</h2><b>${fmt(total(l).k)} kcal</b><button data-add="${m}" aria-label="Zu ${n} hinzufügen">${icon("M12 5v14M5 12h14")}</button></div>${l.map(([id, e]) => `<button class="item" data-edit="${esc(id)}"><span>${esc(e.n)}<small>${e.unit === "g" ? fmt(e.amt, 1) + " g" : fmt(e.amt, 2) + " Portion" + (e.amt === 1 ? "" : "en")}</small></span><b>${fmt(e.k)} kcal</b></button>`).join("")}</section>`; }).join("");
 }
 function drawWeight() {
   const ks = Object.keys(S.weights).sort(), w = lastWeight(), p = S.profile;
@@ -327,7 +333,7 @@ $("f-label").onchange = e => photo(e, "Nährwerttabelle wird gelesen …", `Lies
 $("f-meal").onchange = e => photo(e, "Mahlzeit wird geschätzt …", `Schätze die Nährwerte der gesamten Mahlzeit auf dem Foto. Antworte nur mit JSON: {"name":"kurzer deutscher Name","kcal":Zahl,"protein":Zahl,"carbs":Zahl,"fat":Zahl,"portion":0}. Werte für die ganze gezeigte Portion. Ist kein Essen zu sehen: {"kcal":null}.`, 10000, v => prefill(v, "", "Grobe Schätzung vom Foto. Öl, Soßen und Portionsgröße sind schwer zu erkennen, bitte anpassen.", false));
 
 /* ---------- Personen und Sicherung (nur ohne Claude-Konto) ---------- */
-function drawPeople() { $("who").innerHTML = people.map(p => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join(""); $("who").value = me.id; $("who-name").textContent = people.length > 1 ? ": " + me.name : ""; }
+function drawPeople() { $("who").innerHTML = people.map(p => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join(""); $("who").value = me.id; $("who-name").textContent = people.length > 1 ? me.name : ""; }
 const savePeople = active => store.set("kalorien-personen", JSON.stringify(people)) && store.set("kalorien-aktiv", active);
 $("who").onchange = e => { if (savePeople(e.target.value)) location.reload(); };
 $("who-form").onsubmit = e => { e.preventDefault(); const n = $("who-new").value.trim(); if (!n) return; if (e.submitter?.id === "who-rename") { me.name = n; savePeople(me.id); $("who-new").value = ""; drawPeople(); return toast("Name geändert."); } const p = { id: uid(), name: n }; people.push(p); if (savePeople(p.id)) location.reload(); };
@@ -352,7 +358,7 @@ if (!window.claude && "serviceWorker" in navigator) { navigator.serviceWorker.re
 let tt, undo;
 function toast(t, u) { clearTimeout(tt); undo = u; $("t-text").textContent = t; $("t-undo").hidden = !u; $("toast").hidden = false; tt = setTimeout(() => $("toast").hidden = true, 6000); }
 $("t-undo").onclick = () => { $("toast").hidden = true; undo?.(); };
-document.querySelector("nav").onclick = e => { const t = e.target.dataset.tab; if (t) { tab = t; if (t === "profil") fillProfile(); render(); } };
+document.querySelector("nav").onclick = e => { const b = e.target.closest("button"), t = b?.dataset.tab; if (b?.id === "scan") return openAdd(null, "scan"); if (t) { tab = t; if (t === "profil") fillProfile(); render(); } };
 $("setup").onclick = () => { tab = "profil"; render(); scrollTo(0, 0); };
 function go(n) { const d = shift(day(), n); if (d > today()) return; picked = d === today() ? null : d; if (db && d < from) { from = shift(d, -60); watchEntries(); } render(); }
 $("prev").onclick = () => go(-1); $("next").onclick = () => go(1);
