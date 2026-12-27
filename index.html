@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="de" data-version="1.9"><head><meta charset="utf-8">
+<html lang="de" data-version="1.9.1"><head><meta charset="utf-8">
 <title>CaloriFit</title>
 <meta name="claude:search" content="Kalorienzähler und Ernährungstagebuch auf Deutsch, ähnlich wie Yazio: Kalorienbedarf berechnen, Mahlzeiten eintragen, Barcodes, Nährwerttabellen und Teller fotografieren, eigene Lebensmittel anlegen und das Gewicht mit Verlaufskurve verfolgen. Ein Ring aus vier Mahlzeitenfarben auf blattgrünem Grund zeigt, wie viele Kalorien heute übrig sind. Calorie counter, food diary, weight tracker.">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
@@ -100,7 +100,7 @@ nav #scan{margin:0;border-radius:18px}nav #scan .ico{width:26px;height:26px}
 #toast{bottom:calc(88px + env(safe-area-inset-bottom,0px))}}
 @media(max-width:360px){#days{gap:0;margin-inline:-6px}.hero{grid-template-columns:repeat(2,minmax(0,1fr))}#ring{grid-area:1/1/2/3;max-width:200px}.sum span,.sum span+span{grid-area:auto}}
 @media(max-width:300px){nav{grid-template-columns:repeat(4,minmax(0,1fr))}nav button{font-size:12px;padding:4px 0}#days span{width:100%;height:auto;aspect-ratio:1}#macros{grid-template-columns:minmax(0,1fr)}.meal{gap:8px}.meals .item{padding-inline:0}.form{grid-template-columns:minmax(0,1fr)}}
-#e-note:empty{display:none}#ki a{color:inherit}#ki-cv{width:min(100%,300px);height:auto;border-radius:16px;image-rendering:pixelated}#ki-cam{aspect-ratio:1}#ki-cam::after{inset:16%}
+#e-note:empty{display:none}.file.main{background:var(--btn);color:var(--btnink)}#ki a{color:inherit}#ki-cv{width:min(100%,300px);height:auto;border-radius:16px;image-rendering:pixelated}#ki-cam{aspect-ratio:1}#ki-cam::after{inset:16%}
 .hero.first{grid-template-columns:minmax(0,560px);justify-content:center}.first #ring{display:none}.first #start{grid-column:1;font-size:17px;gap:16px}
 </style></head><body>
 <div class="top brand"><claude-header><span class="logo"><svg viewBox="0 0 32 32" fill="none" stroke-width="4.8" stroke-linecap="round" aria-hidden="true"><path d="M24.49 24.49A12 12 0 0 1 16.00 28.00" stroke="#ffb347"/><path d="M10.00 26.39A12 12 0 0 1 4.41 19.11" stroke="#ff7a66"/><path d="M4.41 12.89A12 12 0 0 1 10.00 5.61" stroke="#a99bff"/><path d="M16.00 4.00A12 12 0 0 1 24.49 7.51" stroke="#c3e858"/></svg>CaloriFit</span><span id="who-name"></span></claude-header></div>
@@ -144,7 +144,7 @@ nav #scan{margin:0;border-radius:18px}nav #scan .ico{width:26px;height:26px}
    <p>Schon auf einem anderen Gerät eingerichtet? Öffne dort „Bedarf“ und tippe auf „Auf anderes Gerät übertragen“.</p>
    <div class="cam" id="ki-cam" hidden><video id="ki-vid" playsinline muted></video></div>
    <button id="ki-scan">QR-Code vom anderen Gerät scannen</button></div>
-  <div id="ki-on" class="row"><p style="flex-basis:100%">Eingerichtet. Tippe auf „Scannen“ und dann auf „Teller fotografieren und schätzen“.</p><button id="ki-share" aria-expanded="false" aria-controls="ki-qr">Auf anderes Gerät übertragen</button><button id="ki-del" class="txt">Schlüssel entfernen</button></div>
+  <div id="ki-on" class="row"><p style="flex-basis:100%">Eingerichtet. Tippe auf „Scannen“ und dann auf „Essen fotografieren“.</p><button id="ki-share" aria-expanded="false" aria-controls="ki-qr">Auf anderes Gerät übertragen</button><button id="ki-del" class="txt">Schlüssel entfernen</button></div>
   <div id="ki-qr" style="display:grid;gap:12px" hidden><canvas id="ki-cv" role="img" aria-label="QR-Code mit deinem API-Schlüssel"></canvas><p>Öffne CaloriFit auf dem anderen Gerät. Tippe dort unter „Bedarf“ auf „QR-Code vom anderen Gerät scannen“.</p><p class="soft">Der Code enthält deinen Schlüssel. Zeig ihn niemandem und mach kein Foto davon. Nach zwei Minuten verschwindet er.</p></div>
   <p id="ki-msg" class="msg" role="status" hidden></p>
   <p class="soft">Der Schlüssel bleibt in diesem Browser und steht nicht in der Sicherung. Er gilt für alle Personen auf diesem Gerät. Fotos gehen zur Auswertung an Anthropic und können dort 30 Tage oder länger gespeichert bleiben.</p></section>
@@ -154,7 +154,8 @@ nav #scan{margin:0;border-radius:18px}nav #scan .ico{width:26px;height:26px}
   <form id="who-form" class="row"><input id="who-new" style="flex:1 1 200px" maxlength="30" placeholder="Name" aria-label="Name der Person" required><button id="who-add">Person hinzufügen</button><button id="who-rename" class="txt">Aktuelle umbenennen</button></form>
   <p id="saved" class="soft"></p><div class="row"><button id="save-file">Sicherung herunterladen</button><label class="file">Sicherung laden<input type="file" id="load-file" accept=".json,application/json"></label></div></section></div>
 </main>
-<footer class="wrap"><details id="version"><summary>CaloriFit, Version 1.9 vom 27. Dezember 2026</summary>
+<footer class="wrap"><details id="version"><summary>CaloriFit, Version 1.9.1 vom 27. Dezember 2026</summary>
+<h3>1.9.1, 27. Dezember 2026</h3><ul><li>„Essen fotografieren“ steht jetzt ganz oben unter „Scannen“</li></ul>
 <h3>1.9, 27. Dezember 2026</h3><ul><li>API-Schlüssel per QR-Code auf ein anderes Gerät übertragen, zum Beispiel vom PC aufs Handy</li></ul>
 <h3>1.8.4, 27. Dezember 2026</h3><ul><li>Fehler behoben: Die App hat den API-Schlüssel falsch übermittelt, deshalb wurde jeder Schlüssel abgelehnt</li></ul>
 <h3>1.8.3, 27. Dezember 2026</h3><ul><li>Fehler behoben: Schlüssel mit Punkt oder anderen Sonderzeichen galten als unvollständig</li><li>Bei Ablehnung steht die genaue Antwort von Anthropic dabei</li></ul>
@@ -177,14 +178,14 @@ nav #scan{margin:0;border-radius:18px}nav #scan .ico{width:26px;height:26px}
  <div class="seg" id="d-seg"><button data-m="suche">Suchen</button><button data-m="scan">Scannen</button><button data-m="eigen">Eigenes</button></div>
  <div id="m-suche" style="display:grid;gap:12px"><input id="q" type="search" placeholder="Lebensmittel suchen" aria-label="Lebensmittel suchen" autocomplete="off"><div id="hits"></div></div>
  <div id="m-scan" style="display:grid;gap:12px" hidden>
+  <p id="scanmsg" class="msg" role="status" hidden></p>
+  <label class="file main" data-ai>Essen fotografieren<input type="file" id="f-meal" accept="image/*" capture="environment"></label>
+  <button id="ki-go" class="main" hidden>Essen fotografieren (einmal einrichten)</button>
   <div class="cam" id="cam" hidden><video id="vid" playsinline muted></video></div>
   <button class="main" id="camgo">Barcode mit Kamera scannen</button>
   <label class="file" id="f1">Barcode fotografieren<input type="file" id="f-code" accept="image/*" capture="environment"></label>
   <form id="codeform" class="row"><input id="code" style="flex:1" inputmode="numeric" placeholder="oder Barcode-Nummer eintippen" aria-label="Barcode-Nummer"><button>Suchen</button></form>
-  <p id="scanmsg" class="msg" role="status" hidden></p>
   <label class="file" data-ai>Nährwerttabelle fotografieren<input type="file" id="f-label" accept="image/*" capture="environment"></label>
-  <label class="file" data-ai>Teller fotografieren und schätzen<input type="file" id="f-meal" accept="image/*" capture="environment"></label>
-  <button id="ki-go" hidden>Essen per Foto schätzen: einrichten</button>
  </div>
  <form id="m-eigen" class="form" hidden>
   <p class="soft all" id="e-note"></p>
@@ -201,6 +202,6 @@ nav #scan{margin:0;border-radius:18px}nav #scan .ico{width:26px;height:26px}
   <div class="row"><button type="button" class="txt" id="g-back">Zurück</button><button type="button" class="txt" id="g-del">Löschen</button></div></form>
 </div></dialog>
 <div id="toast" role="status" hidden><span id="t-text"></span><button id="t-undo">Rückgängig</button></div>
-<script src="lebensmittel.js?v=1.9"></script>
-<script src="app.js?v=1.9"></script>
+<script src="lebensmittel.js?v=1.9.1"></script>
+<script src="app.js?v=1.9.1"></script>
 </body></html>
