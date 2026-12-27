@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="de" data-version="1.7.1"><head><meta charset="utf-8">
+<html lang="de" data-version="1.8"><head><meta charset="utf-8">
 <title>CaloriFit</title>
 <meta name="claude:search" content="Kalorienzähler und Ernährungstagebuch auf Deutsch, ähnlich wie Yazio: Kalorienbedarf berechnen, Mahlzeiten eintragen, Barcodes, Nährwerttabellen und Teller fotografieren, eigene Lebensmittel anlegen und das Gewicht mit Verlaufskurve verfolgen. Ein Ring aus vier Mahlzeitenfarben auf blattgrünem Grund zeigt, wie viele Kalorien heute übrig sind. Calorie counter, food diary, weight tracker.">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
@@ -100,6 +100,7 @@ nav #scan{margin:0;border-radius:18px}nav #scan .ico{width:26px;height:26px}
 #toast{bottom:calc(88px + env(safe-area-inset-bottom,0px))}}
 @media(max-width:360px){#days{gap:0;margin-inline:-6px}.hero{grid-template-columns:repeat(2,minmax(0,1fr))}#ring{grid-area:1/1/2/3;max-width:200px}.sum span,.sum span+span{grid-area:auto}}
 @media(max-width:300px){nav{grid-template-columns:repeat(4,minmax(0,1fr))}nav button{font-size:12px;padding:4px 0}#days span{width:100%;height:auto;aspect-ratio:1}#macros{grid-template-columns:minmax(0,1fr)}.meal{gap:8px}.meals .item{padding-inline:0}.form{grid-template-columns:minmax(0,1fr)}}
+#e-note:empty{display:none}#ki a{color:inherit}
 .hero.first{grid-template-columns:minmax(0,560px);justify-content:center}.first #ring{display:none}.first #start{grid-column:1;font-size:17px;gap:16px}
 </style></head><body>
 <div class="top brand"><claude-header><span class="logo"><svg viewBox="0 0 32 32" fill="none" stroke-width="4.8" stroke-linecap="round" aria-hidden="true"><path d="M24.49 24.49A12 12 0 0 1 16.00 28.00" stroke="#ffb347"/><path d="M10.00 26.39A12 12 0 0 1 4.41 19.11" stroke="#ff7a66"/><path d="M4.41 12.89A12 12 0 0 1 10.00 5.61" stroke="#a99bff"/><path d="M16.00 4.00A12 12 0 0 1 24.49 7.51" stroke="#c3e858"/></svg>CaloriFit</span><span id="who-name"></span></claude-header></div>
@@ -136,13 +137,21 @@ nav #scan{margin:0;border-radius:18px}nav #scan .ico{width:26px;height:26px}
   <label class="all">Zielgewicht in kg (freiwillig)<input id="p-goal" inputmode="decimal"></label>
   <label class="all">Eigenes Tagesziel in kcal (freiwillig, ersetzt die Rechnung)<input id="p-own" inputmode="numeric"></label><button class="main all">Bedarf speichern</button></form>
  <div class="result" id="result"></div></div>
+ <section id="ki" hidden style="margin-top:44px;display:grid;gap:16px;max-width:560px"><h2 id="ki-h" tabindex="-1">Essen per Foto schätzen</h2>
+  <div id="ki-off" style="display:grid;gap:16px"><p>Fotografiere deinen Teller, und die KI Claude von Anthropic schätzt die Kalorien. Dafür brauchst du einen eigenen API-Schlüssel. Jedes Foto kostet ein paar Cent und wird direkt mit Anthropic abgerechnet.</p>
+   <ol style="margin:0;padding-left:22px;display:grid;gap:6px"><li>Erstelle ein Konto auf <a href="https://platform.claude.com/settings/keys" target="_blank" rel="noopener">platform.claude.com</a> und lade ein kleines Guthaben auf.</li><li>Lege dort ein niedriges monatliches Ausgabenlimit fest.</li><li>Erstelle einen API-Schlüssel und füge ihn hier ein.</li></ol>
+   <form id="ki-form" class="row" autocomplete="off"><input id="ki-key" type="password" style="flex:1 1 200px" placeholder="sk-ant-…" aria-label="API-Schlüssel" autocomplete="off" autocapitalize="off" spellcheck="false" required><button id="ki-save">Prüfen und speichern</button></form></div>
+  <div id="ki-on" class="row sp"><p>Eingerichtet. Tippe auf „Scannen“ und dann auf „Teller fotografieren und schätzen“.</p><button id="ki-del" class="txt">Schlüssel entfernen</button></div>
+  <p id="ki-msg" class="msg" role="status" hidden></p>
+  <p class="soft">Der Schlüssel bleibt in diesem Browser und steht nicht in der Sicherung. Er gilt für alle Personen auf diesem Gerät. Fotos gehen zur Auswertung an Anthropic und können dort 30 Tage oder länger gespeichert bleiben.</p></section>
  <section id="daten" hidden style="margin-top:44px;display:grid;gap:16px;max-width:560px"><h2>Personen und Daten</h2>
-  <p>Alles bleibt nur auf diesem Gerät, in diesem Browser. Lade ab und zu eine Sicherung herunter.</p>
+  <p>Deine Einträge bleiben nur auf diesem Gerät, in diesem Browser. Lade ab und zu eine Sicherung herunter.</p>
   <label>Wer benutzt die App?<select id="who"></select></label>
   <form id="who-form" class="row"><input id="who-new" style="flex:1 1 200px" maxlength="30" placeholder="Name" aria-label="Name der Person" required><button id="who-add">Person hinzufügen</button><button id="who-rename" class="txt">Aktuelle umbenennen</button></form>
   <p id="saved" class="soft"></p><div class="row"><button id="save-file">Sicherung herunterladen</button><label class="file">Sicherung laden<input type="file" id="load-file" accept=".json,application/json"></label></div></section></div>
 </main>
-<footer class="wrap"><details id="version"><summary>CaloriFit, Version 1.7.1 vom 27. Dezember 2026</summary>
+<footer class="wrap"><details id="version"><summary>CaloriFit, Version 1.8 vom 27. Dezember 2026</summary>
+<h3>1.8, 27. Dezember 2026</h3><ul><li>Essen fotografieren und Kalorien schätzen, jetzt auch in der GitHub-Fassung (einmal unter „Bedarf“ einrichten)</li><li>Nährwerttabellen vom Foto ablesen</li><li>Die Schätzung nennt, was erkannt wurde und mit welcher Menge</li></ul>
 <h3>1.7.1, 27. Dezember 2026</h3><ul><li>Fehler behoben: Nach einem Update ließ sich zeitweise nichts eintragen oder scannen</li></ul>
 <h3>1.7, 27. Dezember 2026</h3><ul><li>Erster Start erklärt, was zu tun ist, mit Hinweis fürs iPhone</li><li>Kompakterer Tagesring: die Mahlzeiten sind früher zu sehen</li><li>Unter „Bedarf“ steht, wann du zuletzt gesichert hast</li><li>Schneller bei vielen Einträgen, besser lesbar bei starker Vergrößerung</li></ul>
 <h3>1.6, 27. Dezember 2026</h3><ul><li>Fehler stehen direkt am betroffenen Feld</li><li>Knöpfe reagieren sichtbar auf Antippen, Eingabefelder sind besser zu erkennen</li><li>Wochendiagramm mit Erklärung der Farben</li><li>Schrift liegt in der App: keine Verbindung zu Google, auch offline gleiches Aussehen</li></ul>
@@ -166,15 +175,16 @@ nav #scan{margin:0;border-radius:18px}nav #scan .ico{width:26px;height:26px}
   <p id="scanmsg" class="msg" role="status" hidden></p>
   <label class="file" data-ai>Nährwerttabelle fotografieren<input type="file" id="f-label" accept="image/*" capture="environment"></label>
   <label class="file" data-ai>Teller fotografieren und schätzen<input type="file" id="f-meal" accept="image/*" capture="environment"></label>
+  <button id="ki-go" hidden>Essen per Foto schätzen: einrichten</button>
  </div>
  <form id="m-eigen" class="form" hidden>
+  <p class="soft all" id="e-note"></p>
   <label class="all">Name<input id="e-name" required maxlength="80"></label>
   <label class="all">Die Angaben gelten für<select id="e-mode"><option value="100">100 g oder 100 ml</option><option value="1">die ganze Portion</option></select></label>
   <label>Kalorien (kcal)<input id="e-k" inputmode="decimal" required></label><label>Eiweiß (g)<input id="e-p" inputmode="decimal"></label>
   <label>Kohlenhydrate (g)<input id="e-c" inputmode="decimal"></label><label>Fett (g)<input id="e-f" inputmode="decimal"></label>
   <label id="e-gl" class="all">Übliche Portion (g oder ml)<input id="e-g" inputmode="decimal" placeholder="100"></label>
   <label class="all">Barcode (freiwillig)<input id="e-code" inputmode="numeric"></label>
-  <p class="soft all" id="e-note"></p>
   <button class="main all">Speichern und Menge wählen</button></form>
  <form id="m-menge" style="display:grid;gap:16px" hidden><div><h3 id="g-name"></h3><p class="soft" id="g-per"></p></div>
   <label><span id="g-lab">Menge</span><input id="g-amt" inputmode="decimal" required></label><div class="row chips" id="g-chips"></div>
@@ -182,6 +192,6 @@ nav #scan{margin:0;border-radius:18px}nav #scan .ico{width:26px;height:26px}
   <div class="row"><button type="button" class="txt" id="g-back">Zurück</button><button type="button" class="txt" id="g-del">Löschen</button></div></form>
 </div></dialog>
 <div id="toast" role="status" hidden><span id="t-text"></span><button id="t-undo">Rückgängig</button></div>
-<script src="lebensmittel.js?v=1.7.1"></script>
-<script src="app.js?v=1.7.1"></script>
+<script src="lebensmittel.js?v=1.8"></script>
+<script src="app.js?v=1.8"></script>
 </body></html>

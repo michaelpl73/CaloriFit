@@ -1,6 +1,6 @@
 {
 /* Seite und Programm müssen dieselbe Version haben. Bei jeder Änderung hier, in index.html (data-version, ?v=) und in sw.js erhöhen. */
-const VERSION = "1.7.1";
+const VERSION = "1.8";
 if (document.documentElement.dataset.version !== VERSION && !window.claude) {
   // Der Browser hat noch eine alte Seite im Zwischenspeicher: frisch holen und einmal neu laden
   let n = 9; try { n = +sessionStorage.getItem("kalorien-neu") || 0; sessionStorage.setItem("kalorien-neu", n + 1); } catch {}
@@ -32,7 +32,7 @@ const mealNow = () => { const h = new Date().getHours(); return h < 11 ? "f" : h
 /* ---------- Speicher: privat pro Person in db, sonst nur in diesem Browser ---------- */
 const S = { profile: null, entries: {}, weights: {}, foods: {} };
 let db = null, base = "", ready = false, from = shift(today(), -90), offEntries = null;
-const store = { get(k) { try { return localStorage.getItem(k); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, v); return true; } catch { return false; } } };
+const store = { get(k) { try { return localStorage.getItem(k); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, v); return true; } catch { return false; } }, del(k) { try { localStorage.removeItem(k); } catch {} } };
 let people = [{ id: "", name: "Person 1" }]; try { const l = JSON.parse(store.get("kalorien-personen")); if (Array.isArray(l) && l.length) people = l; } catch {}
 const me = people.find(p => p.id === (store.get("kalorien-aktiv") || "")) || people[0];
 const LS = "kalorien-v1" + (me.id ? "-" + me.id : "");
@@ -81,9 +81,61 @@ async function boot() {
 }
 let sample = null, aiImg = false, aiWeb = false;
 async function bootAI() {
-  try { sample = await window.claude?.use?.("sample"); const l = sample && await sample.limits(); aiImg = !!l?.images; aiWeb = !!l?.webSearch; } catch { sample = null; }
-  document.querySelectorAll("[data-ai]").forEach(e => e.hidden = !(sample && aiImg));
+  if (window.claude) {
+    try { sample = await window.claude.use?.("sample"); const l = sample && await sample.limits(); aiImg = !!l?.images; aiWeb = !!l?.webSearch; } catch { sample = null; }
+  } else { sample = store.get(KI) ? eigeneKI : null; aiImg = !!sample; }
+  drawAI();
 }
+function drawAI() {
+  const on = !!(sample && aiImg), local = !window.claude;
+  document.querySelectorAll("[data-ai]").forEach(e => e.hidden = !on);
+  $("ki").hidden = !local; $("ki-go").hidden = !local || on; $("ki-off").hidden = on; $("ki-on").hidden = !on;
+}
+/* Fotos ohne Claude-Konto auswerten: eigener API-Schlüssel, nur in diesem Browser gespeichert */
+const KI = "kalorien-ki", MODEL = "claude-opus-5-6";
+const zahl = { type: "number" }, SCHEMA = { type: "object", additionalProperties: false, required: ["name", "kcal", "protein", "carbs", "fat", "portion", "parts"],
+  properties: { name: { type: "string" }, kcal: { type: ["number", "null"] }, protein: zahl, carbs: zahl, fat: zahl, portion: zahl, parts: { type: "string", description: "Nur bei Mahlzeiten: erkannte Bestandteile mit Menge, sonst leer" } } };
+let sdk = null;
+function loadSDK() {
+  return sdk ||= new Promise((ok, no) => { const s = document.createElement("script"); s.src = "anthropic.min.js?v=1.25.0"; s.onload = () => ok(globalThis.Anthropic); s.onerror = () => { s.remove(); sdk = null; no(Object.assign(new Error("SDK"), { code: "offline" })); }; document.head.append(s); });
+}
+const client = async key => new (await loadSDK())({ apiKey: key, dangerouslyAllowBrowser: true, maxRetries: 1, timeout: 90000 });
+function kiCode(e) {
+  if (e?.code) return e.code; const A = globalThis.Anthropic; if (!A) return "";
+  if (e instanceof A.AuthenticationError || e instanceof A.PermissionDeniedError) return "key";
+  if (e?.status === 402 || (A.EnforcedSpendLimitReachedError && e instanceof A.EnforcedSpendLimitReachedError) || e?.type === "billing_error" || /credit balance|spend limit|usage limit/i.test(e?.message || "")) return "money";
+  if (e instanceof A.RateLimitError) return "rate_limited";
+  if (e instanceof A.APIConnectionError) return "offline";
+  return e?.status >= 500 ? "busy" : "";
+}
+const eigeneKI = {
+  async json(prompt, { images }) {
+    try {
+      const data = await new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result.split(",")[1]); r.onerror = no; r.readAsDataURL(images[0]); });
+      const r = await (await client(store.get(KI))).beta.messages.create({
+        model: MODEL, max_tokens: 8000, betas: ["server-side-fallback-2026-07-01"], fallbacks: "default",
+        output_config: { effort: "medium", format: { type: "json_schema", schema: SCHEMA } },
+        messages: [{ role: "user", content: [{ type: "image", source: { type: "base64", media_type: "image/jpeg", data } }, { type: "text", text: prompt }] }]
+      });
+      if (r.stop_reason !== "end_turn") throw new Error(r.stop_reason);
+      return JSON.parse(r.content.filter(b => b.type === "text").map(b => b.text).join(""));
+    } catch (e) { throw Object.assign(new Error("KI"), { code: kiCode(e) }); }
+  }
+};
+const kiMsg = t => { $("ki-msg").textContent = t; $("ki-msg").hidden = !t; };
+$("ki-form").onsubmit = async e => {
+  e.preventDefault(); const key = $("ki-key").value.trim(), b = $("ki-save");
+  if (!/^sk-ant-api[\w-]{20,}$/.test(key)) return kiMsg("Das ist kein API-Schlüssel. Er beginnt mit „sk-ant-api“. Kopiere ihn bitte vollständig.");
+  b.disabled = true; kiMsg("Schlüssel wird geprüft …");
+  try {
+    await (await client(key)).models.retrieve(MODEL); // kostenlos, prüft nur den Zugang
+    if (!store.set(KI, key)) return kiMsg("Der Schlüssel ließ sich in diesem Browser nicht speichern.");
+    $("ki-key").value = ""; kiMsg(""); await bootAI(); toast("Foto-Schätzung ist eingerichtet."); $("ki-h").focus();
+  } catch (x) { kiMsg(({ key: "Dieser Schlüssel wird nicht angenommen. Prüfe, ob er vollständig kopiert und noch aktiv ist.", offline: "Anthropic ist gerade nicht erreichbar. Prüfe deine Internetverbindung und versuch es noch einmal." })[kiCode(x)] || "Der Schlüssel konnte nicht geprüft werden. Versuch es in ein paar Minuten noch einmal."); }
+  finally { b.disabled = false; }
+};
+$("ki-del").onclick = () => { store.del(KI); kiMsg(""); bootAI(); toast("Schlüssel von diesem Gerät entfernt."); $("ki-h").focus(); };
+$("ki-go").onclick = () => { dlg.close(); tab = "profil"; fillProfile(); render(); $("ki").scrollIntoView(); $("ki-h").focus({ preventScroll: true }); };
 // Beiliegender Produktkatalog (Barcode;Name;kcal;Eiweiß;KH;Fett;Portion), falls vorhanden
 let katalog = null;
 async function loadCatalog() {
@@ -326,7 +378,7 @@ $("f-code").onchange = async e => {
   try { await decoder(); let c = null; for (const m of [1000, 1800, 600]) { c = await readCode(await picture(f, m)); if (c) break; } if (my !== scanId) return; c ? lookup(c) : msg("Auf dem Foto ist kein Barcode zu erkennen. Geh näher heran oder tipp die Nummer ein."); } catch { if (my === scanId) msg("Das Foto konnte nicht gelesen werden. Tipp die Nummer bitte ein."); }
 };
 $("codeform").onsubmit = e => { e.preventDefault(); const c = $("code").value.replace(/\D/g, ""); valid(c) ? lookup(c) : msg("Diese Nummer stimmt nicht. Bitte alle 8 oder 13 Ziffern prüfen."); };
-const clean = (r, cap) => { if (!r || typeof r !== "object" || !(+r.kcal >= 0) || r.kcal === null || +r.kcal > cap) return null; const n = x => Math.max(0, Math.round((+x || 0) * 10) / 10); return { n: String(r.name || "").slice(0, 80), k: n(r.kcal), p: n(r.protein), c: n(r.carbs), f: n(r.fat), g: n(r.portion) }; };
+const clean = (r, cap) => { if (!r || typeof r !== "object" || !(+r.kcal >= 0) || r.kcal === null || +r.kcal > cap) return null; const n = x => Math.max(0, Math.round((+x || 0) * 10) / 10); return { n: String(r.name || "").slice(0, 80), k: n(r.kcal), p: n(r.protein), c: n(r.carbs), f: n(r.fat), g: n(r.portion), t: String(r.parts || "").slice(0, 300) }; };
 function prefill(v, code, note, per100 = true) { show("eigen"); clearOwn(); $("e-mode").value = per100 ? "100" : "1"; $("e-gl").hidden = !per100; if (v) { $("e-name").value = v.n; for (const x of "kpcf") $("e-" + x).value = String(v[x]).replace(".", ","); if (v.g && per100) $("e-g").value = String(v.g).replace(".", ","); } $("e-code").value = code || ""; $("e-note").textContent = note; }
 let pendingCode = "";
 async function lookup(raw) {
@@ -358,10 +410,17 @@ async function lookup(raw) {
   if (!(sample && aiImg)) $("e-code").value = code;
 }
 async function ask(file, prompt) { const cv = await picture(file, 1400), b = await new Promise(r => cv.toBlob(r, "image/jpeg", .85)); return sample.json(prompt, { images: [b] }); }
-const aiErr = e => e?.code === "rate_limited" ? "Gerade sind keine weiteren Fotos möglich. Versuch es später noch einmal oder gib die Werte selbst ein." : e?.code === "not_granted" ? "Ohne deine Erlaubnis kann die App Fotos nicht auswerten. Gib die Werte bitte selbst ein." : "Das Foto konnte nicht ausgewertet werden. Versuch es noch einmal oder gib die Werte selbst ein.";
+const aiErr = e => ({
+  rate_limited: "Gerade sind keine weiteren Fotos möglich. Versuch es später noch einmal oder gib die Werte selbst ein.",
+  not_granted: "Ohne deine Erlaubnis kann die App Fotos nicht auswerten. Gib die Werte bitte selbst ein.",
+  key: "Dein API-Schlüssel wird nicht mehr angenommen. Entferne ihn unter „Bedarf“ und trag einen neuen ein.",
+  money: "Dein Guthaben oder Ausgabenlimit bei Anthropic ist aufgebraucht. Prüfe dein Konto auf platform.claude.com.",
+  offline: "Für die Foto-Schätzung brauchst du Internet. Prüfe die Verbindung und versuch es noch einmal.",
+  busy: "Die KI ist gerade überlastet. Versuch es in ein paar Minuten noch einmal."
+})[e?.code] || "Das Foto konnte nicht ausgewertet werden. Versuch es noch einmal oder gib die Werte selbst ein.";
 async function photo(e, text, prompt, cap, done) { const f = e.target.files[0]; e.target.value = ""; if (!f || !sample) return; stopCam(); const my = ++scanId; msg(text); try { const r = await ask(f, prompt); if (my !== scanId) return; const v = clean(r, cap); v ? done(v) : msg("Auf dem Foto ist nichts Passendes zu erkennen. Versuch es mit mehr Licht und näher dran."); } catch (x) { if (my === scanId) msg(aiErr(x)); } }
 $("f-label").onchange = e => photo(e, "Nährwerttabelle wird gelesen …", `Lies die Nährwerttabelle auf dem Foto. Antworte nur mit JSON: {"name":"Produktname falls sichtbar, sonst leer","kcal":Zahl,"protein":Zahl,"carbs":Zahl,"fat":Zahl,"portion":Zahl oder 0}. Werte pro 100 g oder 100 ml, kcal statt kJ. Ist keine Tabelle lesbar: {"kcal":null}.`, 900, v => { const c = pendingCode; pendingCode = ""; prefill(v, c, "Vom Foto abgelesen. Bitte Werte prüfen und den Namen ergänzen."); });
-$("f-meal").onchange = e => photo(e, "Mahlzeit wird geschätzt …", `Schätze die Nährwerte der gesamten Mahlzeit auf dem Foto. Antworte nur mit JSON: {"name":"kurzer deutscher Name","kcal":Zahl,"protein":Zahl,"carbs":Zahl,"fat":Zahl,"portion":0}. Werte für die ganze gezeigte Portion. Ist kein Essen zu sehen: {"kcal":null}.`, 10000, v => prefill(v, "", "Grobe Schätzung vom Foto. Öl, Soßen und Portionsgröße sind schwer zu erkennen, bitte anpassen.", false));
+$("f-meal").onchange = e => photo(e, "Mahlzeit wird geschätzt …", `Schätze die Nährwerte der gesamten Mahlzeit auf dem Foto. Antworte nur mit JSON: {"name":"kurzer deutscher Name","kcal":Zahl,"protein":Zahl,"carbs":Zahl,"fat":Zahl,"portion":0,"parts":"erkannte Bestandteile mit geschätzter Menge, z. B. Reis 180 g, Hähnchen 120 g"}. Werte für die ganze gezeigte Portion, passend zu den Mengen in parts. Ist kein Essen zu sehen: {"kcal":null}.`, 10000, v => prefill(v, "", (v.t ? `Erkannt: ${v.t}. ` : "") + "Grobe Schätzung vom Foto. Öl, Soßen und Portionsgröße sind schwer zu erkennen, bitte anpassen.", false));
 
 /* ---------- Personen und Sicherung (nur ohne Claude-Konto) ---------- */
 function drawPeople() { $("who").innerHTML = people.map(p => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join(""); $("who").value = me.id; $("who-name").textContent = people.length > 1 ? me.name : ""; drawSaved(); }
@@ -402,7 +461,7 @@ $("wlist").onclick = e => { const k = e.target.dataset.delw; if (!k) return; con
 let lastDay = today(); setInterval(() => { if (today() !== lastDay) { lastDay = today(); render(); } }, 60000);
 
 /* Offene Eingaben überstehen ein Neuladen, etwa nach der Kamera-Freigabe */
-const fields = () => [...document.querySelectorAll("input[id]:not([type=file]),select[id]")];
+const fields = () => [...document.querySelectorAll("input[id]:not([type=file]):not(#ki-key),select[id]")];
 const hot = window.claude?.hot;
 hot?.snapshot(() => ({ tab, picked, dirty, open: dlg.open, mode, editId, food, pendingCode, v: Object.fromEntries(fields().map(e => [e.id, e.value])) }));
 function restore(d) {
