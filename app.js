@@ -331,7 +331,7 @@ function drawPeople() { $("who").innerHTML = people.map(p => `<option value="${e
 const savePeople = active => store.set("kalorien-personen", JSON.stringify(people)) && store.set("kalorien-aktiv", active);
 $("who").onchange = e => { if (savePeople(e.target.value)) location.reload(); };
 $("who-form").onsubmit = e => { e.preventDefault(); const n = $("who-new").value.trim(); if (!n) return; if (e.submitter?.id === "who-rename") { me.name = n; savePeople(me.id); $("who-new").value = ""; drawPeople(); return toast("Name geändert."); } const p = { id: uid(), name: n }; people.push(p); if (savePeople(p.id)) location.reload(); };
-$("save-file").onclick = () => { const a = document.createElement("a"), u = URL.createObjectURL(new Blob([JSON.stringify({ app: "kalorientagebuch", ...S })], { type: "application/json" })); a.href = u; a.download = `kalorien-${me.name.replace(/[^\p{L}\d]+/gu, "-")}-${today()}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(u), 5000); };
+$("save-file").onclick = () => { const a = document.createElement("a"), u = URL.createObjectURL(new Blob([JSON.stringify({ app: "kalorientagebuch", ...S })], { type: "application/json" })); a.href = u; a.download = `calorifit-${me.name.replace(/[^\p{L}\d]+/gu, "-")}-${today()}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(u), 5000); };
 $("load-file").onchange = async e => {
   const f = e.target.files[0]; e.target.value = ""; if (!f) return;
   try {

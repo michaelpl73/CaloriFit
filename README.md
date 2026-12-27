@@ -1,4 +1,4 @@
-# Mein Kalorientagebuch
+# CaloriFit
 
 Kalorienzähler als Webseite: Kalorienbedarf, Tagebuch, Barcode-Scanner, eigene Lebensmittel und Gewichtsverlauf.
 
