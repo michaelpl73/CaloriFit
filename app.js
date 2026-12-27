@@ -1,6 +1,6 @@
 {
 /* Seite und Programm müssen dieselbe Version haben. Bei jeder Änderung hier, in index.html (data-version, ?v=) und in sw.js erhöhen. */
-const VERSION = "1.8.4";
+const VERSION = "1.9";
 if (document.documentElement.dataset.version !== VERSION && !window.claude) {
   // Der Browser hat noch eine alte Seite im Zwischenspeicher: frisch holen und einmal neu laden
   let n = 9; try { n = +sessionStorage.getItem("kalorien-neu") || 0; sessionStorage.setItem("kalorien-neu", n + 1); } catch {}
@@ -144,8 +144,46 @@ $("ki-form").onsubmit = async e => {
   } catch (x) { kiMsg(({ key: `Anthropic lehnt diesen Schlüssel ab. Eingefügt sind ${key.length} Zeichen, am Ende „${key.slice(-4)}“. Stimmt das mit dem Original überein, ist er abgelaufen, deaktiviert oder gelöscht. Antwort von Anthropic: ${grund(x)}`, cors: aiText.cors, workspace: aiText.workspace, money: aiText.money, busy: aiText.busy, rate_limited: aiText.busy, offline: "Anthropic ist gerade nicht erreichbar. Prüfe deine Internetverbindung und versuch es noch einmal." })[kiCode(x)] || `Der Schlüssel konnte nicht geprüft werden. Versuch es in ein paar Minuten noch einmal. Antwort: ${grund(x)}`); }
   finally { b.disabled = false; }
 };
+/* Schlüssel per QR-Code auf ein anderes Gerät bringen: Gerät A zeigt ihn, Gerät B scannt ihn. Nichts davon geht über das Internet. */
+let qrTimer = 0, kiStream = null;
+function qrHide() { clearTimeout(qrTimer); $("ki-qr").hidden = true; $("ki-cv").width = 0; $("ki-share").textContent = "Auf anderes Gerät übertragen"; $("ki-share").setAttribute("aria-expanded", "false"); }
+function qrStop() { kiStream?.getTracks().forEach(t => t.stop()); kiStream = null; $("ki-vid").srcObject = null; $("ki-cam").hidden = true; $("ki-scan").textContent = "QR-Code vom anderen Gerät scannen"; }
+function kiEnd() { if (!$("ki-qr").hidden) qrHide(); if (kiStream) qrStop(); }
+$("ki-share").onclick = async () => {
+  if (!$("ki-qr").hidden) return qrHide(); kiMsg("");
+  try {
+    await loadZXing(); const Z = window.ZXing, q = Z.QRCodeEncoder.encode("CaloriFit:" + store.get(KI), Z.QRCodeDecoderErrorCorrectionLevel.M).getMatrix();
+    const n = q.getWidth(), u = 8, cv = $("ki-cv"), g = cv.getContext("2d"); cv.width = cv.height = (n + 8) * u; g.fillStyle = "#fff"; g.fillRect(0, 0, cv.width, cv.height); g.fillStyle = "#000";
+    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (q.get(x, y)) g.fillRect((x + 4) * u, (y + 4) * u, u, u);
+    $("ki-qr").hidden = false; $("ki-share").textContent = "QR-Code ausblenden"; $("ki-share").setAttribute("aria-expanded", "true"); $("ki-qr").scrollIntoView({ block: "nearest" });
+    clearTimeout(qrTimer); qrTimer = setTimeout(qrHide, 120000);
+  } catch { kiMsg("Der QR-Code konnte nicht erstellt werden. Prüfe deine Internetverbindung und versuch es noch einmal."); }
+};
+$("ki-scan").onclick = async () => {
+  if (kiStream) { qrStop(); return kiMsg(""); } kiMsg("Kamera startet …"); $("ki-scan").disabled = true; let s, det = null;
+  try { s = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment", width: { ideal: 1280 } } }); }
+  catch { return kiMsg("Die Kamera ist nicht verfügbar. Erlaube CaloriFit den Zugriff in den Einstellungen deines Handys oder füge den Schlüssel von Hand ein."); }
+  finally { $("ki-scan").disabled = false; }
+  if (tab !== "profil" || dlg.open) return s.getTracks().forEach(t => t.stop());
+  kiStream = s; const v = $("ki-vid"); v.srcObject = s; $("ki-cam").hidden = false; $("ki-scan").textContent = "Kamera stoppen"; kiMsg("Halte den QR-Code vom anderen Gerät in den Rahmen."); $("ki-cam").scrollIntoView({ block: "center" });
+  try { await v.play(); try { if ((await BarcodeDetector.getSupportedFormats()).includes("qr_code")) det = new BarcodeDetector({ formats: ["qr_code"] }); } catch {} if (!det) await loadZXing(); }
+  catch { if (kiStream === s) { qrStop(); kiMsg("Der Scanner konnte nicht geladen werden. Füge den Schlüssel bitte von Hand ein."); } return; }
+  const cv = document.createElement("canvas"), g = cv.getContext("2d", { willReadFrequently: true });
+  while (kiStream === s) {
+    if (dlg.open) return kiEnd();
+    if (v.videoWidth) {
+      cv.width = v.videoWidth; cv.height = v.videoHeight; g.drawImage(v, 0, 0); let t = "";
+      if (det) try { t = (await det.detect(cv))[0]?.rawValue || ""; } catch { det = null; try { await loadZXing(); } catch { qrStop(); return kiMsg("Der Scanner konnte nicht geladen werden. Füge den Schlüssel bitte von Hand ein."); } }
+      else try { const Z = window.ZXing; t = new Z.QRCodeReader().decode(new Z.BinaryBitmap(new Z.HybridBinarizer(new Z.HTMLCanvasElementLuminanceSource(cv)))).getText(); } catch {}
+      if (kiStream !== s) return;
+      if (t && keyFrom(t)) { qrStop(); $("ki-key").value = keyFrom(t); return $("ki-form").requestSubmit(); }
+      if (t) kiMsg("Das ist nicht der richtige QR-Code. Öffne auf dem anderen Gerät in CaloriFit „Bedarf“ und dort „Auf anderes Gerät übertragen“.");
+    }
+    await new Promise(r => setTimeout(r, 160));
+  }
+};
 $("ki-show").onchange = e => { $("ki-key").type = e.target.checked ? "text" : "password"; };
-$("ki-del").onclick = () => { store.del(KI); kiMsg(""); bootAI(); toast("Schlüssel von diesem Gerät entfernt."); $("ki-h").focus(); };
+$("ki-del").onclick = () => { qrHide(); store.del(KI); kiMsg(""); bootAI(); toast("Schlüssel von diesem Gerät entfernt."); $("ki-h").focus(); };
 $("ki-go").onclick = () => { dlg.close(); tab = "profil"; fillProfile(); render(); $("ki").scrollIntoView(); $("ki-h").focus({ preventScroll: true }); };
 // Beiliegender Produktkatalog (Barcode;Name;kcal;Eiweiß;KH;Fett;Portion), falls vorhanden
 let katalog = null;
@@ -184,6 +222,7 @@ const ofDay = d => {
 };
 const total = l => l.reduce((t, [, e]) => { for (const x of "kpcf") t[x] += e[x] || 0; return t; }, { k: 0, p: 0, c: 0, f: 0 });
 function render() {
+  if (tab !== "profil") kiEnd();
   byDay = null;
   document.querySelectorAll("[data-tab]").forEach(b => b.dataset.tab === tab ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current"));
   for (const t of ["heute", "verlauf", "profil"]) $(t).hidden = t !== tab;
@@ -364,9 +403,11 @@ const msg = t => { $("scanmsg").hidden = !t; $("scanmsg").textContent = t; };
 const valid = c => /^(\d{8}|\d{12,13})$/.test(c) && [...c].reverse().reduce((s, d, i) => s + d * (i % 2 ? 3 : 1), 0) % 10 === 0;
 const canon = c => c.length === 12 ? "0" + c : c;
 let zx = null, native = null;
+let zxLoad = null;
+function loadZXing() { return zxLoad ||= new Promise((ok, no) => { const s = document.createElement("script"); s.src = "zxing.min.js" + (window.claude ? "" : "?v=0.21.3"); s.onload = () => ok(window.ZXing); s.onerror = () => { s.remove(); zxLoad = null; no(new Error("load")); }; document.head.append(s); }); }
 async function decoder() {
   if (native === null) { native = false; try { if ("BarcodeDetector" in window && (await BarcodeDetector.getSupportedFormats()).includes("ean_13")) native = new BarcodeDetector({ formats: ["ean_13", "ean_8", "upc_a"] }); } catch {} }
-  if (!native && !zx) zx = await new Promise((ok, no) => { const s = document.createElement("script"); s.src = "zxing.min.js" + (window.claude ? "" : "?v=0.21.3"); s.onload = () => { const Z = window.ZXing, r = new Z.MultiFormatReader(); r.setHints(new Map([[Z.DecodeHintType.POSSIBLE_FORMATS, [Z.BarcodeFormat.EAN_13, Z.BarcodeFormat.EAN_8, Z.BarcodeFormat.UPC_A]], [Z.DecodeHintType.TRY_HARDER, true]])); ok({ Z, r }); }; s.onerror = () => { s.remove(); no(new Error("load")); }; document.head.append(s); });
+  if (!native && !zx) { const Z = await loadZXing(), r = new Z.MultiFormatReader(); r.setHints(new Map([[Z.DecodeHintType.POSSIBLE_FORMATS, [Z.BarcodeFormat.EAN_13, Z.BarcodeFormat.EAN_8, Z.BarcodeFormat.UPC_A]], [Z.DecodeHintType.TRY_HARDER, true]])); zx = { Z, r }; }
 }
 async function readCode(cv) {
   if (native) { try { const r = (await native.detect(cv)).map(x => x.rawValue).find(valid); return r || null; } catch { native = false; await decoder(); } }
