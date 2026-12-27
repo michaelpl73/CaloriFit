@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="de"><head><meta charset="utf-8">
+<html lang="de" data-version="1.7.1"><head><meta charset="utf-8">
 <title>CaloriFit</title>
 <meta name="claude:search" content="Kalorienzähler und Ernährungstagebuch auf Deutsch, ähnlich wie Yazio: Kalorienbedarf berechnen, Mahlzeiten eintragen, Barcodes, Nährwerttabellen und Teller fotografieren, eigene Lebensmittel anlegen und das Gewicht mit Verlaufskurve verfolgen. Ein Ring aus vier Mahlzeitenfarben auf blattgrünem Grund zeigt, wie viele Kalorien heute übrig sind. Calorie counter, food diary, weight tracker.">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
@@ -142,7 +142,8 @@ nav #scan{margin:0;border-radius:18px}nav #scan .ico{width:26px;height:26px}
   <form id="who-form" class="row"><input id="who-new" style="flex:1 1 200px" maxlength="30" placeholder="Name" aria-label="Name der Person" required><button id="who-add">Person hinzufügen</button><button id="who-rename" class="txt">Aktuelle umbenennen</button></form>
   <p id="saved" class="soft"></p><div class="row"><button id="save-file">Sicherung herunterladen</button><label class="file">Sicherung laden<input type="file" id="load-file" accept=".json,application/json"></label></div></section></div>
 </main>
-<footer class="wrap"><details id="version"><summary>CaloriFit, Version 1.7 vom 27. Dezember 2026</summary>
+<footer class="wrap"><details id="version"><summary>CaloriFit, Version 1.7.1 vom 27. Dezember 2026</summary>
+<h3>1.7.1, 27. Dezember 2026</h3><ul><li>Fehler behoben: Nach einem Update ließ sich zeitweise nichts eintragen oder scannen</li></ul>
 <h3>1.7, 27. Dezember 2026</h3><ul><li>Erster Start erklärt, was zu tun ist, mit Hinweis fürs iPhone</li><li>Kompakterer Tagesring: die Mahlzeiten sind früher zu sehen</li><li>Unter „Bedarf“ steht, wann du zuletzt gesichert hast</li><li>Schneller bei vielen Einträgen, besser lesbar bei starker Vergrößerung</li></ul>
 <h3>1.6, 27. Dezember 2026</h3><ul><li>Fehler stehen direkt am betroffenen Feld</li><li>Knöpfe reagieren sichtbar auf Antippen, Eingabefelder sind besser zu erkennen</li><li>Wochendiagramm mit Erklärung der Farben</li><li>Schrift liegt in der App: keine Verbindung zu Google, auch offline gleiches Aussehen</li></ul>
 <h3>1.5, 27. Dezember 2026</h3><ul><li>Neues Design in Blattgrün mit neuem Logo</li><li>Der Tagesring zeigt jede Mahlzeit in ihrer eigenen Farbe</li><li>Wochenleiste: jeden Tag direkt antippen</li></ul>
@@ -181,6 +182,6 @@ nav #scan{margin:0;border-radius:18px}nav #scan .ico{width:26px;height:26px}
   <div class="row"><button type="button" class="txt" id="g-back">Zurück</button><button type="button" class="txt" id="g-del">Löschen</button></div></form>
 </div></dialog>
 <div id="toast" role="status" hidden><span id="t-text"></span><button id="t-undo">Rückgängig</button></div>
-<script src="lebensmittel.js"></script>
-<script src="app.js"></script>
+<script src="lebensmittel.js?v=1.7.1"></script>
+<script src="app.js?v=1.7.1"></script>
 </body></html>

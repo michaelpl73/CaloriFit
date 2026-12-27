@@ -1,4 +1,14 @@
 {
+/* Seite und Programm müssen dieselbe Version haben. Bei jeder Änderung hier, in index.html (data-version, ?v=) und in sw.js erhöhen. */
+const VERSION = "1.7.1";
+if (document.documentElement.dataset.version !== VERSION && !window.claude) {
+  // Der Browser hat noch eine alte Seite im Zwischenspeicher: frisch holen und einmal neu laden
+  let n = 9; try { n = +sessionStorage.getItem("kalorien-neu") || 0; sessionStorage.setItem("kalorien-neu", n + 1); } catch {}
+  const box = document.getElementById("status"); if (box) { box.hidden = false; box.textContent = n < 3 ? "CaloriFit wird aktualisiert …" : "Das Update ist noch nicht vollständig angekommen. Bitte öffne CaloriFit in ein paar Minuten neu. Deine Einträge bleiben erhalten."; }
+  if (n < 3) fetch(location.pathname, { cache: "reload" }).catch(() => {}).then(() => setTimeout(() => location.reload(), 400));
+  throw new Error("Version passt nicht zur Seite");
+}
+try { sessionStorage.removeItem("kalorien-neu"); } catch {}
 const $ = i => document.getElementById(i);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => "&#" + c.charCodeAt(0) + ";");
 const num = s => { const t = String(s ?? "").trim().replace(",", "."); return t === "" ? NaN : Number(t); };
@@ -79,7 +89,7 @@ let katalog = null;
 async function loadCatalog() {
   if (katalog) return katalog;
   const m = new Map();
-  try { const r = await fetch("produkte.csv"); if (r.ok) for (const z of (await r.text()).split("\n").slice(1)) { const [c, n, k, p, h, f, g] = z.split(";"); if (n) m.set(c, { id: "k" + c, code: c, n, k: +k, p: +p, c: +h, f: +f, g: +g || 100 }); } } catch {}
+  try { const r = await fetch("produkte.csv" + (window.claude ? "" : "?v=" + VERSION)); if (r.ok) for (const z of (await r.text()).split("\n").slice(1)) { const [c, n, k, p, h, f, g] = z.split(";"); if (n) m.set(c, { id: "k" + c, code: c, n, k: +k, p: +p, c: +h, f: +f, g: +g || 100 }); } } catch {}
   return katalog = m;
 }
 
@@ -293,7 +303,7 @@ const canon = c => c.length === 12 ? "0" + c : c;
 let zx = null, native = null;
 async function decoder() {
   if (native === null) { native = false; try { if ("BarcodeDetector" in window && (await BarcodeDetector.getSupportedFormats()).includes("ean_13")) native = new BarcodeDetector({ formats: ["ean_13", "ean_8", "upc_a"] }); } catch {} }
-  if (!native && !zx) zx = await new Promise((ok, no) => { const s = document.createElement("script"); s.src = "zxing.min.js"; s.onload = () => { const Z = window.ZXing, r = new Z.MultiFormatReader(); r.setHints(new Map([[Z.DecodeHintType.POSSIBLE_FORMATS, [Z.BarcodeFormat.EAN_13, Z.BarcodeFormat.EAN_8, Z.BarcodeFormat.UPC_A]], [Z.DecodeHintType.TRY_HARDER, true]])); ok({ Z, r }); }; s.onerror = () => { s.remove(); no(new Error("load")); }; document.head.append(s); });
+  if (!native && !zx) zx = await new Promise((ok, no) => { const s = document.createElement("script"); s.src = "zxing.min.js" + (window.claude ? "" : "?v=0.21.3"); s.onload = () => { const Z = window.ZXing, r = new Z.MultiFormatReader(); r.setHints(new Map([[Z.DecodeHintType.POSSIBLE_FORMATS, [Z.BarcodeFormat.EAN_13, Z.BarcodeFormat.EAN_8, Z.BarcodeFormat.UPC_A]], [Z.DecodeHintType.TRY_HARDER, true]])); ok({ Z, r }); }; s.onerror = () => { s.remove(); no(new Error("load")); }; document.head.append(s); });
 }
 async function readCode(cv) {
   if (native) { try { const r = (await native.detect(cv)).map(x => x.rawValue).find(valid); return r || null; } catch { native = false; await decoder(); } }
@@ -375,7 +385,7 @@ $("load-file").onchange = async e => {
     use(JSON.stringify(next)); toast("Sicherung geladen.", () => use(old));
   } catch { toast("Das ist keine gültige Sicherung aus dieser App."); }
 };
-if (!window.claude && "serviceWorker" in navigator) { navigator.serviceWorker.register("sw.js").catch(() => {}); navigator.storage?.persist?.().catch(() => {}); }
+if (!window.claude && "serviceWorker" in navigator) { navigator.serviceWorker.register("sw.js", { updateViaCache: "none" }).catch(() => {}); navigator.storage?.persist?.().catch(() => {}); }
 
 /* ---------- Bedienung ---------- */
 let tt, undo;
@@ -398,8 +408,11 @@ hot?.snapshot(() => ({ tab, picked, dirty, open: dlg.open, mode, editId, food, p
 function restore(d) {
   if (d?.v) { tab = d.tab; picked = d.picked; dirty = d.dirty; const set = () => { for (const [i, x] of Object.entries(d.v)) if ($(i) && (dirty || !i.startsWith("p-"))) $(i).value = x; }; set();
     if (d.open) { pendingCode = d.pendingCode; editId = d.editId; dlg.showModal(); if (d.mode === "menge" && d.food) { amount(d.food); set(); live(); } else show(d.mode); if (editId) $("d-title").textContent = "Eintrag ändern"; $("e-gl").hidden = $("e-mode").value === "1"; } }
+}
+function start(d) {
+  try { restore(d); } catch (e) { console.error(e); }
   render(); boot(); bootAI();
 }
 document.querySelectorAll("[data-ai]").forEach(e => e.hidden = true);
-if (hot?.ready) hot.ready(restore); else restore(hot?.data);
+if (hot?.ready) hot.ready(start); else start(hot?.data);
 }
