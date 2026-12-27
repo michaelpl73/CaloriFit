@@ -1,6 +1,6 @@
 {
 /* Seite und Programm müssen dieselbe Version haben. Bei jeder Änderung hier, in index.html (data-version, ?v=) und in sw.js erhöhen. */
-const VERSION = "1.8";
+const VERSION = "1.8.1";
 if (document.documentElement.dataset.version !== VERSION && !window.claude) {
   // Der Browser hat noch eine alte Seite im Zwischenspeicher: frisch holen und einmal neu laden
   let n = 9; try { n = +sessionStorage.getItem("kalorien-neu") || 0; sessionStorage.setItem("kalorien-neu", n + 1); } catch {}
@@ -102,6 +102,8 @@ function loadSDK() {
 const client = async key => new (await loadSDK())({ apiKey: key, dangerouslyAllowBrowser: true, maxRetries: 1, timeout: 90000 });
 function kiCode(e) {
   if (e?.code) return e.code; const A = globalThis.Anthropic; if (!A) return "";
+  if (/CORS requests are not allowed/i.test(e?.message || "")) return "cors";
+  if (e?.status === 400 && /workspace/i.test(e.message)) return "workspace";
   if (e instanceof A.AuthenticationError || e instanceof A.PermissionDeniedError) return "key";
   if (e?.status === 402 || (A.EnforcedSpendLimitReachedError && e instanceof A.EnforcedSpendLimitReachedError) || e?.type === "billing_error" || /credit balance|spend limit|usage limit/i.test(e?.message || "")) return "money";
   if (e instanceof A.RateLimitError) return "rate_limited";
@@ -124,14 +126,18 @@ const eigeneKI = {
 };
 const kiMsg = t => { $("ki-msg").textContent = t; $("ki-msg").hidden = !t; };
 $("ki-form").onsubmit = async e => {
-  e.preventDefault(); const key = $("ki-key").value.trim(), b = $("ki-save");
-  if (!/^sk-ant-api[\w-]{20,}$/.test(key)) return kiMsg("Das ist kein API-Schlüssel. Er beginnt mit „sk-ant-api“. Kopiere ihn bitte vollständig.");
+  e.preventDefault(); const key = $("ki-key").value.replace(/\s/g, ""), b = $("ki-save");
+  // Welche Schlüsselarten gelten, entscheidet Anthropic. Hier nur offensichtlich Falsches abfangen.
+  if (/^sk-ant-(admin|oat)/.test(key)) return kiMsg("Diese Schlüsselart kann keine Fotos auswerten. Erstelle auf platform.claude.com über „Woanders“ einen API-Schlüssel.");
+  if (!/^sk-ant-[\w-]{20,}$/.test(key)) return kiMsg("Der Schlüssel ist nicht vollständig. Er beginnt mit „sk-ant-“. Kopiere ihn bitte noch einmal ganz.");
   b.disabled = true; kiMsg("Schlüssel wird geprüft …");
   try {
-    await (await client(key)).models.retrieve(MODEL); // kostenlos, prüft nur den Zugang
+    let note = "";
+    try { await (await client(key)).models.retrieve(MODEL); } // kostenlos, prüft nur den Zugang
+    catch (x) { if (![403, 404].includes(x?.status)) throw x; note = "Gespeichert. Vorab prüfen ließ sich der Schlüssel nicht, das zeigt erst das erste Foto."; }
     if (!store.set(KI, key)) return kiMsg("Der Schlüssel ließ sich in diesem Browser nicht speichern.");
-    $("ki-key").value = ""; kiMsg(""); await bootAI(); toast("Foto-Schätzung ist eingerichtet."); $("ki-h").focus();
-  } catch (x) { kiMsg(({ key: "Dieser Schlüssel wird nicht angenommen. Prüfe, ob er vollständig kopiert und noch aktiv ist.", offline: "Anthropic ist gerade nicht erreichbar. Prüfe deine Internetverbindung und versuch es noch einmal." })[kiCode(x)] || "Der Schlüssel konnte nicht geprüft werden. Versuch es in ein paar Minuten noch einmal."); }
+    $("ki-key").value = ""; kiMsg(note); await bootAI(); toast("Foto-Schätzung ist eingerichtet."); $("ki-h").focus();
+  } catch (x) { kiMsg(({ key: "Dieser Schlüssel wird nicht angenommen. Prüfe, ob er vollständig kopiert, noch aktiv und nicht abgelaufen ist.", cors: aiText.cors, workspace: aiText.workspace, money: aiText.money, busy: aiText.busy, rate_limited: aiText.busy, offline: "Anthropic ist gerade nicht erreichbar. Prüfe deine Internetverbindung und versuch es noch einmal." })[kiCode(x)] || `Der Schlüssel konnte nicht geprüft werden${x?.status ? ` (Fehler ${x.status})` : ""}. Versuch es in ein paar Minuten noch einmal.`); }
   finally { b.disabled = false; }
 };
 $("ki-del").onclick = () => { store.del(KI); kiMsg(""); bootAI(); toast("Schlüssel von diesem Gerät entfernt."); $("ki-h").focus(); };
@@ -410,14 +416,17 @@ async function lookup(raw) {
   if (!(sample && aiImg)) $("e-code").value = code;
 }
 async function ask(file, prompt) { const cv = await picture(file, 1400), b = await new Promise(r => cv.toBlob(r, "image/jpeg", .85)); return sample.json(prompt, { images: [b] }); }
-const aiErr = e => ({
+const aiText = {
+  cors: "Dein Anthropic-Konto erlaubt keine Anfragen aus dem Browser. Das lässt sich nur in den Einstellungen auf platform.claude.com ändern.",
+  workspace: "Dieser Schlüssel gehört zu keinem festen Arbeitsbereich. Erstelle einen neuen und wähle dabei einen Arbeitsbereich aus.",
   rate_limited: "Gerade sind keine weiteren Fotos möglich. Versuch es später noch einmal oder gib die Werte selbst ein.",
   not_granted: "Ohne deine Erlaubnis kann die App Fotos nicht auswerten. Gib die Werte bitte selbst ein.",
-  key: "Dein API-Schlüssel wird nicht mehr angenommen. Entferne ihn unter „Bedarf“ und trag einen neuen ein.",
+  key: "Dein API-Schlüssel wird nicht mehr angenommen. Entferne ihn unter „Bedarf“ und trag einen neuen ein. Vielleicht ist er abgelaufen.",
   money: "Dein Guthaben oder Ausgabenlimit bei Anthropic ist aufgebraucht. Prüfe dein Konto auf platform.claude.com.",
   offline: "Für die Foto-Schätzung brauchst du Internet. Prüfe die Verbindung und versuch es noch einmal.",
   busy: "Die KI ist gerade überlastet. Versuch es in ein paar Minuten noch einmal."
-})[e?.code] || "Das Foto konnte nicht ausgewertet werden. Versuch es noch einmal oder gib die Werte selbst ein.";
+};
+const aiErr = e => aiText[e?.code] || "Das Foto konnte nicht ausgewertet werden. Versuch es noch einmal oder gib die Werte selbst ein.";
 async function photo(e, text, prompt, cap, done) { const f = e.target.files[0]; e.target.value = ""; if (!f || !sample) return; stopCam(); const my = ++scanId; msg(text); try { const r = await ask(f, prompt); if (my !== scanId) return; const v = clean(r, cap); v ? done(v) : msg("Auf dem Foto ist nichts Passendes zu erkennen. Versuch es mit mehr Licht und näher dran."); } catch (x) { if (my === scanId) msg(aiErr(x)); } }
 $("f-label").onchange = e => photo(e, "Nährwerttabelle wird gelesen …", `Lies die Nährwerttabelle auf dem Foto. Antworte nur mit JSON: {"name":"Produktname falls sichtbar, sonst leer","kcal":Zahl,"protein":Zahl,"carbs":Zahl,"fat":Zahl,"portion":Zahl oder 0}. Werte pro 100 g oder 100 ml, kcal statt kJ. Ist keine Tabelle lesbar: {"kcal":null}.`, 900, v => { const c = pendingCode; pendingCode = ""; prefill(v, c, "Vom Foto abgelesen. Bitte Werte prüfen und den Namen ergänzen."); });
 $("f-meal").onchange = e => photo(e, "Mahlzeit wird geschätzt …", `Schätze die Nährwerte der gesamten Mahlzeit auf dem Foto. Antworte nur mit JSON: {"name":"kurzer deutscher Name","kcal":Zahl,"protein":Zahl,"carbs":Zahl,"fat":Zahl,"portion":0,"parts":"erkannte Bestandteile mit geschätzter Menge, z. B. Reis 180 g, Hähnchen 120 g"}. Werte für die ganze gezeigte Portion, passend zu den Mengen in parts. Ist kein Essen zu sehen: {"kcal":null}.`, 10000, v => prefill(v, "", (v.t ? `Erkannt: ${v.t}. ` : "") + "Grobe Schätzung vom Foto. Öl, Soßen und Portionsgröße sind schwer zu erkennen, bitte anpassen.", false));
