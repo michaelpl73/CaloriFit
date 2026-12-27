@@ -114,19 +114,23 @@ function render() {
 function drawDay() {
   const d = day(), t = today(), pl = plan(), list = ofDay(d), s = total(list);
   $("dayname").textContent = d === t ? "Heute" : d === shift(t, -1) ? "Gestern" : date(d).toLocaleDateString("de-DE", { weekday: "short", day: "numeric", month: "long" });
-  $("next").disabled = d >= t;
-  const left = pl ? pl.goal - Math.round(s.k) : 0, pct = pl ? Math.min(100, s.k / pl.goal * 100) : 0, over = pl && left < 0;
+  $("next").disabled = shift(d, 7 - (date(d).getDay() + 6) % 7) > t;
+  const left = pl ? pl.goal - Math.round(s.k) : 0, over = pl && left < 0;
   const head = pl ? fmt(Math.abs(left)) : fmt(s.k), sub = pl ? (over ? "kcal über dem Ziel" : "kcal übrig") : "kcal gegessen";
-  $("plate").setAttribute("aria-label", `${head} ${sub}`);
-  $("plate").innerHTML = `<g fill="var(--ink)"><path d="M22 60v52c0 13 7 19 14 21v111a8 8 0 0 0 16 0V133c7-2 14-8 14-21V60a4 4 0 0 0-8 0v44h-4V60a4 4 0 0 0-8 0v44h-4V60a4 4 0 0 0-8 0v44h-4V60a4 4 0 0 0-8 0z"/><path d="M366 244V62c0-9 8-10 13-2 14 23 17 66 8 98h-5v86a8 8 0 0 1-16 0z"/></g>
-  <circle cx="216" cy="156" r="136" fill="#33112f" opacity=".14"/><circle cx="210" cy="150" r="136" fill="var(--plate)"/><circle cx="210" cy="150" r="120" fill="none" stroke="var(--rim)" stroke-width="16"/>
-  ${pct > 0 ? `<circle cx="210" cy="150" r="120" fill="none" stroke="#d5321c" stroke-width="16" stroke-linecap="round" pathLength="100" stroke-dasharray="${pct.toFixed(1)} 200" transform="rotate(-90 210 150)"/>` : ""}
-  <circle cx="210" cy="150" r="98" fill="none" stroke="var(--rim)" stroke-width="2"/>
-  <text x="210" y="160" text-anchor="middle" font-size="58" font-weight="600" fill="${over ? "#d5321c" : "#33112f"}">${head}</text><text x="210" y="188" text-anchor="middle" font-size="19" fill="#33112f">${sub}</text>`;
+  $("ring").setAttribute("aria-label", `${head} ${sub}`); $("r-num").textContent = head; $("r-sub").textContent = sub;
+  // Jede Mahlzeit belegt ihren Anteil am Tagesziel; ohne Ziel oder darüber teilt sich der volle Ring auf
+  const full = Math.max(pl && !over ? pl.goal : s.k, 1); let pos = 0;
+  for (const [m] of MEALS) {
+    const part = total(list.filter(([, e]) => e.meal === m)).k / full * 100, c = $("r-" + m);
+    c.style.opacity = part > 0 ? 1 : 0; c.style.strokeDasharray = `${Math.max(.01, part - 3.4)} 200`; c.style.strokeDashoffset = -(pos + Math.min(1.7, part / 2)); pos += part;
+  }
+  const mon = shift(d, -((date(d).getDay() + 6) % 7));
+  $("days").innerHTML = [0, 1, 2, 3, 4, 5, 6].map(n => { const x = shift(mon, n), k = total(ofDay(x)).k, p = Math.min(100, k / (pl?.goal || k || 1) * 100), dt = date(x);
+    return `<button data-day="${x}" ${x > t ? "disabled" : ""} ${x === d ? 'aria-current="date"' : ""} aria-label="${dt.toLocaleDateString("de-DE", { weekday: "long", day: "numeric", month: "long" })}, ${fmt(k)} kcal">${dt.toLocaleDateString("de-DE", { weekday: "short" })}<span><svg viewBox="0 0 36 36" aria-hidden="true"><circle cx="18" cy="18" r="16" stroke="#ffffff30"/>${k > 0 ? `<circle cx="18" cy="18" r="16" stroke="#fff" pathLength="100" stroke-dasharray="${p.toFixed(1)} 200" transform="rotate(-90 18 18)"/>` : ""}</svg>${dt.getDate()}</span></button>`; }).join("");
   $("sum").innerHTML = pl ? `<span><b>${fmt(s.k)}</b>kcal gegessen</span><span><b>${fmt(pl.goal)}</b>kcal Tagesziel</span>` : "";
   $("macros").innerHTML = [["Eiweiß", "p"], ["Kohlenhydrate", "c"], ["Fett", "f"]].map(([n, x]) => `<div><div class="row sp"><span>${n}</span><b>${fmt(s[x])}${pl ? " / " + fmt(pl[x]) : ""} g</b></div><div class="bar"><i style="width:${pl ? Math.min(100, s[x] / pl[x] * 100) : 0}%"></i></div></div>`).join("");
   $("setup").hidden = !!pl || !ready;
-  $("meals").innerHTML = MEALS.map(([m, n]) => { const l = list.filter(([, e]) => e.meal === m); return `<section><div class="meal${l.length ? "" : " none"}"><span class="pic">${icon(PICS[m])}</span><h2>${n}</h2><b>${fmt(total(l).k)} kcal</b><button data-add="${m}" aria-label="Zu ${n} hinzufügen">${icon("M12 5v14M5 12h14")}</button></div>${l.map(([id, e]) => `<button class="item" data-edit="${esc(id)}"><span>${esc(e.n)}<small>${e.unit === "g" ? fmt(e.amt, 1) + " g" : fmt(e.amt, 2) + " Portion" + (e.amt === 1 ? "" : "en")}</small></span><b>${fmt(e.k)} kcal</b></button>`).join("")}</section>`; }).join("");
+  $("meals").innerHTML = MEALS.map(([m, n]) => { const l = list.filter(([, e]) => e.meal === m); return `<section><div class="meal${l.length ? "" : " none"}"><span class="pic" style="--c:var(--${m})">${icon(PICS[m])}</span><h2>${n}</h2><b>${fmt(total(l).k)} kcal</b><button data-add="${m}" aria-label="Zu ${n} hinzufügen">${icon("M12 5v14M5 12h14")}</button></div>${l.map(([id, e]) => `<button class="item" data-edit="${esc(id)}"><span>${esc(e.n)}<small>${e.unit === "g" ? fmt(e.amt, 1) + " g" : fmt(e.amt, 2) + " Portion" + (e.amt === 1 ? "" : "en")}</small></span><b>${fmt(e.k)} kcal</b></button>`).join("")}</section>`; }).join("");
 }
 function drawWeight() {
   const ks = Object.keys(S.weights).sort(), w = lastWeight(), p = S.profile;
@@ -141,9 +145,9 @@ function drawWeight() {
   $("wsay").textContent = say;
   $("wlist").innerHTML = ks.length ? ks.slice(-12).reverse().map(k => `<div class="item"><span>${date(k).toLocaleDateString("de-DE", { weekday: "short", day: "numeric", month: "long" })}</span><span class="row"><b>${kg(S.weights[k].kg)}</b><button class="txt" data-delw="${esc(k)}" aria-label="Gewicht vom ${short(k)} löschen">Löschen</button></span></div>`).join("") : `<p class="soft">Noch keine Gewichte gespeichert.</p>`;
   drawChart();
-  const pl = plan(), days = [6, 5, 4, 3, 2, 1, 0].map(n => { const d = shift(today(), -n); return [d, total(ofDay(d)).k]; }), used = days.filter(x => x[1] > 0), mx = Math.max(pl?.goal || 0, ...days.map(x => x[1]), 1);
-  $("weeksay").textContent = used.length ? `Im Schnitt ${fmt(used.reduce((a, x) => a + x[1], 0) / used.length)} kcal an ${used.length} ${used.length === 1 ? "Tag" : "Tagen"} mit Einträgen${pl ? `, Ziel ${fmt(pl.goal)} kcal` : ""}` : "In den letzten 7 Tagen ist nichts eingetragen.";
-  $("week").innerHTML = days.map(([d, k]) => `<div>${k ? fmt(k) : ""}<i class="${pl && k > pl.goal ? "over" : ""}" style="height:${k / mx * 72}%"></i>${date(d).toLocaleDateString("de-DE", { weekday: "short" })}</div>`).join("");
+  const pl = plan(), days = [6, 5, 4, 3, 2, 1, 0].map(n => { const d = shift(today(), -n); return [d, total(ofDay(d)).k, MEALS.map(([m]) => [m, total(ofDay(d).filter(([, e]) => e.meal === m)).k])]; }), used = days.filter(x => x[1] > 0), mx = Math.max(pl?.goal || 0, ...days.map(x => x[1]), 1);
+  $("weeksay").textContent = used.length ? `Im Schnitt ${fmt(used.reduce((a, x) => a + x[1], 0) / used.length)} kcal an ${used.length} ${used.length === 1 ? "Tag" : "Tagen"} mit Einträgen${pl ? `. Gestrichelt: dein Ziel, ${fmt(pl.goal)} kcal` : ""}` : "In den letzten 7 Tagen ist nichts eingetragen.";
+  $("week").innerHTML = (pl ? `<hr style="--y:${(23.5 + pl.goal / mx * 144).toFixed(1)}px">` : "") + days.map(([d, k, ms]) => `<div>${k ? `<span>${fmt(k)}</span>` : ""}<i style="height:${k / mx * 72}%">${ms.map(([m, v]) => v ? `<u style="flex-grow:${v / k};background:var(--${m})"></u>` : "").join("")}</i>${date(d).toLocaleDateString("de-DE", { weekday: "short" })}</div>`).join("");
 }
 function drawChart() {
   const svg = $("chart"), W = svg.clientWidth, H = 270; if (!W) return;
@@ -155,9 +159,9 @@ function drawChart() {
   const X = x => t.length < 2 ? W / 2 : 44 + (x - t[0]) / (t.at(-1) - t[0]) * (W - 62), Y = y => 14 + (hi - y) / (hi - lo) * (H - 50);
   const avg = t.map((x, i) => { const l = v.filter((_, j) => t[j] <= x && t[j] > x - 7 * 864e5); return l.reduce((a, b) => a + b, 0) / l.length; });
   let o = ""; for (let y = lo; y <= hi; y += step) o += `<path d="M40 ${Y(y)}H${W - 8}" stroke="var(--line)"/><text x="32" y="${Y(y) + 4}" text-anchor="end">${y}</text>`;
-  if (goal) o += `<path d="M40 ${Y(goal)}H${W - 8}" stroke="var(--red)" stroke-width="2" stroke-dasharray="6 5"/><text x="${W - 8}" y="${Y(goal) - 7}" text-anchor="end" style="fill:var(--red)">Ziel ${esc(fmt(goal, 1))}</text>`;
-  if (t.length > 1) o += `<polyline points="${t.map((x, i) => X(x) + "," + Y(avg[i])).join(" ")}" fill="none" stroke="var(--ink)" stroke-width="3" stroke-linejoin="round"/>`;
-  o += t.map((x, i) => `<circle cx="${X(x)}" cy="${Y(v[i])}" r="4" fill="var(--soft)"><title>${short(ks[i])}: ${kg(v[i])}</title></circle>`).join("");
+  if (goal) o += `<path d="M40 ${Y(goal)}H${W - 8}" stroke="var(--ink)" stroke-width="2" stroke-dasharray="2 6" stroke-linecap="round"/><text x="${W - 8}" y="${Y(goal) - 7}" text-anchor="end" style="fill:var(--ink)">Ziel ${esc(fmt(goal, 1))}</text>`;
+  if (t.length > 1) o += `<path d="M${X(t[0])} ${H - 36}${t.map((x, i) => `L${X(x)} ${Y(avg[i])}`).join("")}L${X(t.at(-1))} ${H - 36}Z" fill="var(--mint)" opacity=".18"/><polyline points="${t.map((x, i) => X(x) + "," + Y(avg[i])).join(" ")}" fill="none" stroke="var(--btn)" stroke-width="3.5" stroke-linejoin="round" stroke-linecap="round"/>`;
+  o += t.map((x, i) => `<circle cx="${X(x)}" cy="${Y(v[i])}" r="3" fill="var(--soft)"><title>${short(ks[i])}: ${kg(v[i])}</title></circle>`).join("");
   o += t.length < 2 ? `<text x="${W / 2}" y="${H - 8}" text-anchor="middle">${short(ks[0])}</text>` : `<text x="44" y="${H - 8}">${short(ks[0])}</text><text x="${W - 8}" y="${H - 8}" text-anchor="end">${short(ks.at(-1))}</text>`;
   svg.innerHTML = o; if (t.length > 1) $("chartnote").textContent = "Punkte: gewogen. Linie: Schnitt über 7 Tage, der die täglichen Schwankungen glättet.";
 }
@@ -360,8 +364,10 @@ function toast(t, u) { clearTimeout(tt); undo = u; $("t-text").textContent = t; 
 $("t-undo").onclick = () => { $("toast").hidden = true; undo?.(); };
 document.querySelector("nav").onclick = e => { const b = e.target.closest("button"), t = b?.dataset.tab; if (b?.id === "scan") return openAdd(null, "scan"); if (t) { tab = t; if (t === "profil") fillProfile(); render(); } };
 $("setup").onclick = () => { tab = "profil"; render(); scrollTo(0, 0); };
-function go(n) { const d = shift(day(), n); if (d > today()) return; picked = d === today() ? null : d; if (db && d < from) { from = shift(d, -60); watchEntries(); } render(); }
-$("prev").onclick = () => go(-1); $("next").onclick = () => go(1);
+function go(n) { goDay(shift(day(), n)); }
+function goDay(d) { if (d > today()) d = today(); picked = d === today() ? null : d; if (db && d < from) { from = shift(d, -60); watchEntries(); } render(); }
+$("prev").onclick = () => go(-7); $("next").onclick = () => go(7);
+$("days").onclick = e => { const b = e.target.closest("[data-day]"); if (b) { goDay(b.dataset.day); $("days").querySelector("[aria-current]")?.focus({ preventScroll: true }); } };
 $("meals").onclick = e => { const b = e.target.closest("button"); if (!b) return; if (b.dataset.add) return openAdd(b.dataset.add); const id = b.dataset.edit, x = S.entries[id]; if (!x) return; openAdd(x.meal); editId = id; $("d-title").textContent = "Eintrag ändern"; const u = x.unit === "g" ? 100 : 1, r = {}; for (const y of "kpcf") r[y] = x[y] / x.amt * u; amount({ n: x.n, ...r, unit: x.unit, g: x.amt }, x.amt); };
 $("wlist").onclick = e => { const k = e.target.dataset.delw; if (!k) return; const old = S.weights[k]; put("weights", k, null); toast("Gewicht gelöscht.", () => put("weights", k, old)); };
 let lastDay = today(); setInterval(() => { if (today() !== lastDay) { lastDay = today(); render(); } }, 60000);
