@@ -1,6 +1,6 @@
 {
 /* Seite und Programm müssen dieselbe Version haben. Bei jeder Änderung hier, in index.html (data-version, ?v=) und in sw.js erhöhen. */
-const VERSION = "1.8.2";
+const VERSION = "1.8.3";
 if (document.documentElement.dataset.version !== VERSION && !window.claude) {
   // Der Browser hat noch eine alte Seite im Zwischenspeicher: frisch holen und einmal neu laden
   let n = 9; try { n = +sessionStorage.getItem("kalorien-neu") || 0; sessionStorage.setItem("kalorien-neu", n + 1); } catch {}
@@ -124,12 +124,15 @@ const eigeneKI = {
     } catch (e) { throw Object.assign(new Error("KI"), { code: kiCode(e) }); }
   }
 };
+const grund = e => `${e?.status || ""} ${e?.error?.error?.message || e?.message || ""}`.trim().slice(0, 200);
 const kiMsg = t => { $("ki-msg").textContent = t; $("ki-msg").hidden = !t; };
+// Holt den Schlüssel aus dem Eingefügten: ohne Leerzeichen, unsichtbare Zeichen, Anführungszeichen oder Text davor
+const keyFrom = t => { const x = t.replace(/[^\x21-\x7e]/g, ""), i = x.indexOf("sk-ant-"); return i < 0 ? "" : x.slice(i).replace(/["'`,;]+.*$/, ""); };
 $("ki-form").onsubmit = async e => {
-  e.preventDefault(); const key = $("ki-key").value.replace(/\s/g, ""), b = $("ki-save");
+  e.preventDefault(); const key = keyFrom($("ki-key").value), b = $("ki-save");
   // Welche Schlüsselarten gelten, entscheidet Anthropic. Hier nur offensichtlich Falsches abfangen.
   if (/^sk-ant-(admin|oat)/.test(key)) return kiMsg("Diese Schlüsselart kann keine Fotos auswerten. Erstelle auf platform.claude.com über „Woanders“ einen API-Schlüssel.");
-  if (!/^sk-ant-[\w-]{20,}$/.test(key)) return kiMsg("Der Schlüssel ist nicht vollständig. Er beginnt mit „sk-ant-“. Kopiere ihn bitte noch einmal ganz.");
+  if (!key) return kiMsg("Im Feld steht kein Schlüssel, der mit „sk-ant-“ beginnt. Tippe auf „Schlüssel anzeigen“ und prüfe, was eingefügt wurde.");
   b.disabled = true; kiMsg("Schlüssel wird geprüft …");
   try {
     let note = "";
@@ -137,7 +140,7 @@ $("ki-form").onsubmit = async e => {
     catch (x) { if (![403, 404].includes(x?.status)) throw x; note = "Gespeichert. Vorab prüfen ließ sich der Schlüssel nicht, das zeigt erst das erste Foto."; }
     if (!store.set(KI, key)) return kiMsg("Der Schlüssel ließ sich in diesem Browser nicht speichern.");
     $("ki-key").value = ""; $("ki-show").checked = false; $("ki-key").type = "password"; kiMsg(note); await bootAI(); toast("Foto-Schätzung ist eingerichtet."); $("ki-h").focus();
-  } catch (x) { kiMsg(({ key: `Anthropic lehnt diesen Schlüssel ab. Eingefügt sind ${key.length} Zeichen, am Ende „${key.slice(-4)}“. Er ist unvollständig, abgelaufen oder deaktiviert. Erstelle am besten einen neuen und kopiere ihn direkt nach dem Erstellen, nicht aus der Schlüssel-Liste.`, cors: aiText.cors, workspace: aiText.workspace, money: aiText.money, busy: aiText.busy, rate_limited: aiText.busy, offline: "Anthropic ist gerade nicht erreichbar. Prüfe deine Internetverbindung und versuch es noch einmal." })[kiCode(x)] || `Der Schlüssel konnte nicht geprüft werden${x?.status ? ` (Fehler ${x.status})` : ""}. Versuch es in ein paar Minuten noch einmal.`); }
+  } catch (x) { kiMsg(({ key: `Anthropic lehnt diesen Schlüssel ab. Eingefügt sind ${key.length} Zeichen, am Ende „${key.slice(-4)}“. Stimmt das mit dem Original überein, ist er abgelaufen, deaktiviert oder gelöscht. Antwort von Anthropic: ${grund(x)}`, cors: aiText.cors, workspace: aiText.workspace, money: aiText.money, busy: aiText.busy, rate_limited: aiText.busy, offline: "Anthropic ist gerade nicht erreichbar. Prüfe deine Internetverbindung und versuch es noch einmal." })[kiCode(x)] || `Der Schlüssel konnte nicht geprüft werden. Versuch es in ein paar Minuten noch einmal. Antwort: ${grund(x)}`); }
   finally { b.disabled = false; }
 };
 $("ki-show").onchange = e => { $("ki-key").type = e.target.checked ? "text" : "password"; };
