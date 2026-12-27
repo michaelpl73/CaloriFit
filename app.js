@@ -1,6 +1,6 @@
 {
 /* Seite und Programm müssen dieselbe Version haben. Bei jeder Änderung hier, in index.html (data-version, ?v=) und in sw.js erhöhen. */
-const VERSION = "1.8.3";
+const VERSION = "1.8.4";
 if (document.documentElement.dataset.version !== VERSION && !window.claude) {
   // Der Browser hat noch eine alte Seite im Zwischenspeicher: frisch holen und einmal neu laden
   let n = 9; try { n = +sessionStorage.getItem("kalorien-neu") || 0; sessionStorage.setItem("kalorien-neu", n + 1); } catch {}
@@ -99,7 +99,8 @@ let sdk = null;
 function loadSDK() {
   return sdk ||= new Promise((ok, no) => { const s = document.createElement("script"); s.src = "anthropic.min.js?v=1.25.0"; s.onload = () => ok(globalThis.Anthropic); s.onerror = () => { s.remove(); sdk = null; no(Object.assign(new Error("SDK"), { code: "offline" })); }; document.head.append(s); });
 }
-const client = async key => new (await loadSDK())({ apiKey: null, authToken: key, dangerouslyAllowBrowser: true, maxRetries: 1, timeout: 90000 });
+// Aus dem Browser nimmt Anthropic den Schlüssel nur im Feld x-api-key an. Das SDK würde ihn sonst als Authorization schicken (401).
+const client = async key => new (await loadSDK())({ apiKey: null, authToken: null, defaultHeaders: { "X-Api-Key": key }, dangerouslyAllowBrowser: true, maxRetries: 1, timeout: 90000 });
 function kiCode(e) {
   if (e?.code) return e.code; const A = globalThis.Anthropic; if (!A) return "";
   if (/CORS requests are not allowed/i.test(e?.message || "")) return "cors";

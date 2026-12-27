@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="de" data-version="1.8.3"><head><meta charset="utf-8">
+<html lang="de" data-version="1.8.4"><head><meta charset="utf-8">
 <title>CaloriFit</title>
 <meta name="claude:search" content="Kalorienzähler und Ernährungstagebuch auf Deutsch, ähnlich wie Yazio: Kalorienbedarf berechnen, Mahlzeiten eintragen, Barcodes, Nährwerttabellen und Teller fotografieren, eigene Lebensmittel anlegen und das Gewicht mit Verlaufskurve verfolgen. Ein Ring aus vier Mahlzeitenfarben auf blattgrünem Grund zeigt, wie viele Kalorien heute übrig sind. Calorie counter, food diary, weight tracker.">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
@@ -150,7 +150,8 @@ nav #scan{margin:0;border-radius:18px}nav #scan .ico{width:26px;height:26px}
   <form id="who-form" class="row"><input id="who-new" style="flex:1 1 200px" maxlength="30" placeholder="Name" aria-label="Name der Person" required><button id="who-add">Person hinzufügen</button><button id="who-rename" class="txt">Aktuelle umbenennen</button></form>
   <p id="saved" class="soft"></p><div class="row"><button id="save-file">Sicherung herunterladen</button><label class="file">Sicherung laden<input type="file" id="load-file" accept=".json,application/json"></label></div></section></div>
 </main>
-<footer class="wrap"><details id="version"><summary>CaloriFit, Version 1.8.3 vom 27. Dezember 2026</summary>
+<footer class="wrap"><details id="version"><summary>CaloriFit, Version 1.8.4 vom 27. Dezember 2026</summary>
+<h3>1.8.4, 27. Dezember 2026</h3><ul><li>Fehler behoben: Die App hat den API-Schlüssel falsch übermittelt, deshalb wurde jeder Schlüssel abgelehnt</li></ul>
 <h3>1.8.3, 27. Dezember 2026</h3><ul><li>Fehler behoben: Schlüssel mit Punkt oder anderen Sonderzeichen galten als unvollständig</li><li>Bei Ablehnung steht die genaue Antwort von Anthropic dabei</li></ul>
 <h3>1.8.2, 27. Dezember 2026</h3><ul><li>API-Schlüssel lässt sich beim Einfügen anzeigen</li><li>Bei Ablehnung steht dabei, wie viele Zeichen angekommen sind</li></ul>
 <h3>1.8.1, 27. Dezember 2026</h3><ul><li>Fehler behoben: Neue API-Schlüssel, zum Beispiel mit „sk-ant-usr“ am Anfang, wurden abgelehnt</li></ul>
@@ -195,6 +196,6 @@ nav #scan{margin:0;border-radius:18px}nav #scan .ico{width:26px;height:26px}
   <div class="row"><button type="button" class="txt" id="g-back">Zurück</button><button type="button" class="txt" id="g-del">Löschen</button></div></form>
 </div></dialog>
 <div id="toast" role="status" hidden><span id="t-text"></span><button id="t-undo">Rückgängig</button></div>
-<script src="lebensmittel.js?v=1.8.3"></script>
-<script src="app.js?v=1.8.3"></script>
+<script src="lebensmittel.js?v=1.8.4"></script>
+<script src="app.js?v=1.8.4"></script>
 </body></html>
