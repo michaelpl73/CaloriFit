@@ -1,0 +1,374 @@
+{
+const $ = i => document.getElementById(i);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => "&#" + c.charCodeAt(0) + ";");
+const num = s => { const t = String(s ?? "").trim().replace(",", "."); return t === "" ? NaN : Number(t); };
+const fmt = (n, d = 0) => Number(n || 0).toLocaleString("de-DE", { maximumFractionDigits: d });
+const kg = n => Number(n).toLocaleString("de-DE", { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + " kg";
+const iso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+const date = s => { const [y, m, d] = s.split("-").map(Number); return new Date(y, m - 1, d); };
+const shift = (s, n) => { const d = date(s); d.setDate(d.getDate() + n); return iso(d); };
+const today = () => iso(new Date());
+const short = s => date(s).toLocaleDateString("de-DE", { day: "numeric", month: "short" });
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+const MEALS = [["f", "Frühstück"], ["m", "Mittagessen"], ["a", "Abendessen"], ["s", "Snacks"]];
+const mealNow = () => { const h = new Date().getHours(); return h < 11 ? "f" : h < 15 ? "m" : h < 17 ? "s" : h < 22 ? "a" : "s"; };
+
+/* ---------- Speicher: privat pro Person in db, sonst nur in diesem Browser ---------- */
+const S = { profile: null, entries: {}, weights: {}, foods: {} };
+let db = null, base = "", ready = false, from = shift(today(), -90), offEntries = null;
+const store = { get(k) { try { return localStorage.getItem(k); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, v); return true; } catch { return false; } } };
+let people = [{ id: "", name: "Person 1" }]; try { const l = JSON.parse(store.get("kalorien-personen")); if (Array.isArray(l) && l.length) people = l; } catch {}
+const me = people.find(p => p.id === (store.get("kalorien-aktiv") || "")) || people[0];
+const LS = "kalorien-v1" + (me.id ? "-" + me.id : "");
+const status = t => { $("status").hidden = !t; $("status").textContent = t || ""; };
+const path = (list, id) => list === "profile" ? `${base}/profile` : `${base}/lists/${list}/${id}`;
+const queue = {};
+async function put(list, id, val) { // val null = löschen
+  if (!ready) { toast("Noch nicht geladen, bitte kurz warten."); return false; }
+  const old = list === "profile" ? S.profile : S[list][id];
+  const apply = v => { if (list === "profile") S.profile = v; else if (v) S[list][id] = v; else delete S[list][id]; render(); };
+  apply(val);
+  if (!db) { try { localStorage.setItem(LS, JSON.stringify(S)); return true; } catch { apply(old); toast("Speichern hat nicht geklappt."); return false; } }
+  const p = path(list, id);
+  const job = (queue[p] || Promise.resolve()).catch(() => {}).then(() => val ? db.doc(p).set(val) : db.doc(p).delete());
+  queue[p] = job;
+  try { await job; return true; } catch { apply(old || null); toast("Speichern hat nicht geklappt. Bitte noch einmal versuchen."); return false; }
+}
+function watchEntries() {
+  offEntries?.();
+  offEntries = db.collection(`${base}/lists/entries`).where("day", ">=", from).onSnapshot(s => { S.entries = {}; s.docs.forEach(d => S.entries[d.id] = d.data()); got("entries"); }, fail);
+}
+const need = new Set(["entries", "weights", "foods", "profile"]);
+let timer;
+function got(k) { need.delete(k); if (!need.size && !ready) { ready = true; clearTimeout(timer); status(""); fillProfile(); } render(); }
+function fail() { clearTimeout(timer); status("Deine Daten konnten nicht geladen werden. Bitte die Seite neu öffnen."); }
+function loadLocal() { try { Object.assign(S, { profile: null, entries: {}, weights: {}, foods: {} }, JSON.parse(store.get(LS) || "{}")); } catch {} }
+addEventListener("storage", e => { if (ready && !db && e.key === LS) { loadLocal(); fillProfile(); render(); } });
+async function boot() {
+  timer = setTimeout(() => status("Das Laden dauert länger als sonst. Eintragen geht, sobald die Daten da sind."), 10000);
+  let id = null;
+  try {
+    if (window.claude?.use) {
+      const [d, u] = await Promise.all([claude.use("db"), claude.use("user")]);
+      if (d && u) { id = await u.id(); if (id) db = d; }
+    }
+  } catch { return fail(); }
+  if (!db) {
+    loadLocal();
+    ready = true; clearTimeout(timer); fillProfile(); render();
+    status(""); $("daten").hidden = false; drawPeople(); return;
+  }
+  base = "data/users/" + id;
+  watchEntries();
+  for (const l of ["weights", "foods"]) db.collection(`${base}/lists/${l}`).onSnapshot(s => { S[l] = {}; s.docs.forEach(d => S[l][d.id] = d.data()); got(l); }, fail);
+  db.doc(`${base}/profile`).onSnapshot(s => { if (!s.exists && s.metadata?.fromCache) return; S.profile = s.exists ? s.data() : null; got("profile"); }, fail);
+}
+let sample = null, aiImg = false, aiWeb = false;
+async function bootAI() {
+  try { sample = await window.claude?.use?.("sample"); const l = sample && await sample.limits(); aiImg = !!l?.images; aiWeb = !!l?.webSearch; } catch { sample = null; }
+  document.querySelectorAll("[data-ai]").forEach(e => e.hidden = !(sample && aiImg));
+}
+// Beiliegender Produktkatalog (Barcode;Name;kcal;Eiweiß;KH;Fett;Portion), falls vorhanden
+let katalog = null;
+async function loadCatalog() {
+  if (katalog) return katalog;
+  const m = new Map();
+  try { const r = await fetch("produkte.csv"); if (r.ok) for (const z of (await r.text()).split("\n").slice(1)) { const [c, n, k, p, h, f, g] = z.split(";"); if (n) m.set(c, { id: "k" + c, code: c, n, k: +k, p: +p, c: +h, f: +f, g: +g || 100 }); } } catch {}
+  return katalog = m;
+}
+
+/* ---------- Bedarf ---------- */
+const lastWeight = () => { const k = Object.keys(S.weights).sort(); return k.length ? S.weights[k.at(-1)].kg : null; };
+function calc(p, w) {
+  const bmr = 10 * w + 6.25 * p.cm - 5 * p.age + (p.sex === "m" ? 5 : -161), tdee = bmr * p.act;
+  const bmi = w / (p.cm / 100) ** 2, notes = []; let rate = p.rate;
+  if (p.age < 18 && rate < 0) { rate = 0; notes.push("Unter 18 rechnet die App kein Abnehmziel. Besprich das bitte mit einer Kinderärztin oder einem Kinderarzt."); }
+  if (bmi < 18.5 && rate < 0) { rate = 0; notes.push("Dein Gewicht liegt schon unter dem Normalbereich. Deshalb zeigt die App den Bedarf zum Halten."); }
+  if (rate < 0 && p.goal && w <= p.goal) { rate = 0; notes.push("Zielgewicht erreicht: Ab jetzt gilt der Bedarf zum Halten."); }
+  if (rate > 0 && p.goal && w >= p.goal) { rate = 0; notes.push("Zielgewicht erreicht: Ab jetzt gilt der Bedarf zum Halten."); }
+  let goal = tdee + rate * 1100; const min = p.sex === "m" ? 1500 : 1200;
+  if (rate < 0 && goal < min) { goal = Math.min(min, tdee); notes.push(`Weniger als ${fmt(min)} kcal schlägt die App nicht vor. Das Abnehmen geht dadurch etwas langsamer.`); }
+  if (p.own) goal = p.own;
+  goal = Math.round(goal / 10) * 10;
+  const prot = Math.min(1.6 * Math.min(w, 25 * (p.cm / 100) ** 2), goal * .3 / 4), fat = goal * .3 / 9;
+  return { bmr, tdee, bmi, goal, rate, notes, p: prot, f: fat, c: (goal - prot * 4 - fat * 9) / 4 };
+}
+const plan = () => S.profile ? calc(S.profile, lastWeight() ?? S.profile.kg) : null;
+
+/* ---------- Anzeige ---------- */
+let tab = "heute", picked = null; // picked null = heute
+const day = () => picked || today();
+const ofDay = d => Object.entries(S.entries).filter(([, e]) => e.day === d).sort((a, b) => a[1].at - b[1].at);
+const total = l => l.reduce((t, [, e]) => { for (const x of "kpcf") t[x] += e[x] || 0; return t; }, { k: 0, p: 0, c: 0, f: 0 });
+function render() {
+  document.querySelectorAll("[data-tab]").forEach(b => b.dataset.tab === tab ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current"));
+  for (const t of ["heute", "verlauf", "profil"]) $(t).hidden = t !== tab;
+  if (tab === "heute") drawDay(); if (tab === "verlauf") drawWeight(); if (tab === "profil") drawResult();
+}
+function drawDay() {
+  const d = day(), t = today(), pl = plan(), list = ofDay(d), s = total(list);
+  $("dayname").textContent = d === t ? "Heute" : d === shift(t, -1) ? "Gestern" : date(d).toLocaleDateString("de-DE", { weekday: "short", day: "numeric", month: "long" });
+  $("next").disabled = d >= t;
+  const left = pl ? pl.goal - Math.round(s.k) : 0, pct = pl ? Math.min(100, s.k / pl.goal * 100) : 0, over = pl && left < 0;
+  const head = pl ? fmt(Math.abs(left)) : fmt(s.k), sub = pl ? (over ? "kcal über dem Ziel" : "kcal übrig") : "kcal gegessen";
+  $("plate").setAttribute("aria-label", `${head} ${sub}`);
+  $("plate").innerHTML = `<g fill="var(--ink)"><path d="M22 60v52c0 13 7 19 14 21v111a8 8 0 0 0 16 0V133c7-2 14-8 14-21V60a4 4 0 0 0-8 0v44h-4V60a4 4 0 0 0-8 0v44h-4V60a4 4 0 0 0-8 0v44h-4V60a4 4 0 0 0-8 0z"/><path d="M366 244V62c0-9 8-10 13-2 14 23 17 66 8 98h-5v86a8 8 0 0 1-16 0z"/></g>
+  <circle cx="216" cy="156" r="136" fill="#33112f" opacity=".14"/><circle cx="210" cy="150" r="136" fill="var(--plate)"/><circle cx="210" cy="150" r="120" fill="none" stroke="var(--rim)" stroke-width="16"/>
+  ${pct > 0 ? `<circle cx="210" cy="150" r="120" fill="none" stroke="#d5321c" stroke-width="16" stroke-linecap="round" pathLength="100" stroke-dasharray="${pct.toFixed(1)} 200" transform="rotate(-90 210 150)"/>` : ""}
+  <circle cx="210" cy="150" r="98" fill="none" stroke="var(--rim)" stroke-width="2"/>
+  <text x="210" y="160" text-anchor="middle" font-size="58" font-weight="700" fill="${over ? "#d5321c" : "#33112f"}">${head}</text><text x="210" y="188" text-anchor="middle" font-size="19" fill="#33112f">${sub}</text>`;
+  $("sum").innerHTML = pl ? `<span><b>${fmt(s.k)}</b>kcal gegessen</span><span><b>${fmt(pl.goal)}</b>kcal Tagesziel</span>` : "";
+  $("macros").innerHTML = [["Eiweiß", "p"], ["Kohlenhydrate", "c"], ["Fett", "f"]].map(([n, x]) => `<div><div class="row sp"><span>${n}</span><b>${fmt(s[x])}${pl ? " / " + fmt(pl[x]) : ""} g</b></div><div class="bar"><i style="width:${pl ? Math.min(100, s[x] / pl[x] * 100) : 0}%"></i></div></div>`).join("");
+  $("setup").hidden = !!pl || !ready;
+  $("meals").innerHTML = MEALS.map(([m, n]) => { const l = list.filter(([, e]) => e.meal === m); return `<section><div class="row sp"><h2>${n}</h2><button data-add="${m}" aria-label="Zu ${n} hinzufügen">Hinzufügen</button></div><p class="soft">${l.length ? fmt(total(l).k) + " kcal" : "Noch nichts eingetragen"}</p>${l.map(([id, e]) => `<button class="item" data-edit="${esc(id)}"><span>${esc(e.n)}<small>${e.unit === "g" ? fmt(e.amt, 1) + " g" : fmt(e.amt, 2) + " Portion" + (e.amt === 1 ? "" : "en")}</small></span><b>${fmt(e.k)} kcal</b></button>`).join("")}</section>`; }).join("");
+}
+function drawWeight() {
+  const ks = Object.keys(S.weights).sort(), w = lastWeight(), p = S.profile;
+  $("wnow").textContent = w ? kg(w) : "–";
+  if (document.activeElement !== $("w-day") && !$("w-day").value) $("w-day").value = today();
+  $("w-day").max = today();
+  let say = "Trag dein Gewicht ein, am besten morgens vor dem Frühstück.";
+  if (w) {
+    const first = S.weights[ks[0]].kg, d = w - first; say = ks.length > 1 ? `${d > 0 ? "+" : d < 0 ? "−" : "±"}${kg(Math.abs(d))} seit ${short(ks[0])}` : "Erster Wert gespeichert.";
+    if (p?.goal) { const r = Math.abs(w - p.goal); say += r < .05 ? ". Zielgewicht erreicht." : `, noch ${kg(r)} bis zum Ziel`; }
+  }
+  $("wsay").textContent = say;
+  $("wlist").innerHTML = ks.length ? ks.slice(-12).reverse().map(k => `<div class="item"><span>${date(k).toLocaleDateString("de-DE", { weekday: "short", day: "numeric", month: "long" })}</span><span class="row"><b>${kg(S.weights[k].kg)}</b><button class="txt" data-delw="${esc(k)}" aria-label="Gewicht vom ${short(k)} löschen">Löschen</button></span></div>`).join("") : `<p class="soft">Noch keine Gewichte gespeichert.</p>`;
+  drawChart();
+  const pl = plan(), days = [6, 5, 4, 3, 2, 1, 0].map(n => { const d = shift(today(), -n); return [d, total(ofDay(d)).k]; }), used = days.filter(x => x[1] > 0), mx = Math.max(pl?.goal || 0, ...days.map(x => x[1]), 1);
+  $("weeksay").textContent = used.length ? `Im Schnitt ${fmt(used.reduce((a, x) => a + x[1], 0) / used.length)} kcal an ${used.length} ${used.length === 1 ? "Tag" : "Tagen"} mit Einträgen${pl ? `, Ziel ${fmt(pl.goal)} kcal` : ""}` : "In den letzten 7 Tagen ist nichts eingetragen.";
+  $("week").innerHTML = days.map(([d, k]) => `<div>${k ? fmt(k) : ""}<i class="${pl && k > pl.goal ? "over" : ""}" style="height:${k / mx * 72}%"></i>${date(d).toLocaleDateString("de-DE", { weekday: "short" })}</div>`).join("");
+}
+function drawChart() {
+  const svg = $("chart"), W = svg.clientWidth, H = 270; if (!W) return;
+  const ks = Object.keys(S.weights).sort().filter(k => k >= shift(today(), -180)), goal = S.profile?.goal;
+  $("chartnote").textContent = "";
+  if (!ks.length) { svg.innerHTML = `<path d="M10 ${H - 30}H${W - 10}" stroke="var(--line)" stroke-width="2"/><text x="${W / 2}" y="${H / 2}" text-anchor="middle">Hier erscheint deine Kurve.</text>`; return; }
+  const v = ks.map(k => S.weights[k].kg), t = ks.map(k => date(k).getTime()), all = goal ? [...v, goal] : v;
+  let lo = Math.floor(Math.min(...all) - 1), hi = Math.ceil(Math.max(...all) + 1); const step = Math.max(1, Math.ceil((hi - lo) / 5));
+  const X = x => t.length < 2 ? W / 2 : 44 + (x - t[0]) / (t.at(-1) - t[0]) * (W - 62), Y = y => 14 + (hi - y) / (hi - lo) * (H - 50);
+  const avg = t.map((x, i) => { const l = v.filter((_, j) => t[j] <= x && t[j] > x - 7 * 864e5); return l.reduce((a, b) => a + b, 0) / l.length; });
+  let o = ""; for (let y = lo; y <= hi; y += step) o += `<path d="M40 ${Y(y)}H${W - 8}" stroke="var(--line)"/><text x="32" y="${Y(y) + 4}" text-anchor="end">${y}</text>`;
+  if (goal) o += `<path d="M40 ${Y(goal)}H${W - 8}" stroke="var(--red)" stroke-width="2" stroke-dasharray="6 5"/><text x="${W - 8}" y="${Y(goal) - 7}" text-anchor="end" style="fill:var(--red)">Ziel ${esc(fmt(goal, 1))}</text>`;
+  if (t.length > 1) o += `<polyline points="${t.map((x, i) => X(x) + "," + Y(avg[i])).join(" ")}" fill="none" stroke="var(--ink)" stroke-width="3" stroke-linejoin="round"/>`;
+  o += t.map((x, i) => `<circle cx="${X(x)}" cy="${Y(v[i])}" r="4" fill="var(--soft)"><title>${short(ks[i])}: ${kg(v[i])}</title></circle>`).join("");
+  o += t.length < 2 ? `<text x="${W / 2}" y="${H - 8}" text-anchor="middle">${short(ks[0])}</text>` : `<text x="44" y="${H - 8}">${short(ks[0])}</text><text x="${W - 8}" y="${H - 8}" text-anchor="end">${short(ks.at(-1))}</text>`;
+  svg.innerHTML = o; if (t.length > 1) $("chartnote").textContent = "Punkte: gewogen. Linie: Schnitt über 7 Tage, der die täglichen Schwankungen glättet.";
+}
+const chartRO = new ResizeObserver(() => tab === "verlauf" && drawChart()); chartRO.observe($("chart"));
+
+/* ---------- Profil ---------- */
+let dirty = false;
+const P = ["age", "cm", "kg", "goal", "own"];
+function fillProfile() { const p = S.profile; if (!p || dirty) return; for (const k of P) $("p-" + k).value = p[k] ? String(p[k]).replace(".", ",") : ""; const w = lastWeight(); if (w) $("p-kg").value = String(w).replace(".", ","); for (const k of ["sex", "act", "rate"]) $("p-" + k).value = String(p[k]); }
+function readProfile() {
+  const p = { sex: $("p-sex").value, act: +$("p-act").value, rate: +$("p-rate").value }; for (const k of P) p[k] = num($("p-" + k).value);
+  if (!(p.age >= 14 && p.age <= 100)) return "Bitte ein Alter zwischen 14 und 100 eingeben.";
+  if (!(p.cm >= 120 && p.cm <= 230)) return "Bitte die Größe in cm eingeben, zum Beispiel 175.";
+  if (!(p.kg >= 30 && p.kg <= 350)) return "Bitte das Gewicht in kg eingeben, zum Beispiel 78,4.";
+  if (isNaN(p.goal)) p.goal = null; if (isNaN(p.own)) p.own = null;
+  if (p.goal !== null) {
+    const min = 18.5 * (p.cm / 100) ** 2;
+    if (!(p.goal >= 30 && p.goal <= 350)) return "Bitte ein Zielgewicht in kg eingeben oder das Feld leer lassen.";
+    if (p.rate <= 0 && p.goal < min) return `Bei deiner Größe beginnt der Normalbereich bei ${kg(min)}. Bitte wähle kein niedrigeres Ziel.`;
+    if (p.rate < 0 && p.goal > p.kg || p.rate > 0 && p.goal < p.kg) return "Zielgewicht und Ziel passen nicht zusammen.";
+  }
+  if (p.own !== null && !(p.own >= 1200 && p.own <= 6000)) return "Das eigene Tagesziel muss zwischen 1.200 und 6.000 kcal liegen.";
+  return p;
+}
+function drawResult() {
+  const p = readProfile(), r = $("result");
+  if (typeof p === "string") { r.innerHTML = `<h2>Dein Tagesziel</h2><p>Füll Alter, Größe und Gewicht aus, dann steht hier dein Bedarf.</p>`; return; }
+  const c = calc(p, p.kg);
+  let eta = ""; if (p.goal && c.rate && !p.own) { const wk = Math.abs(p.kg - p.goal) / Math.abs((c.goal - c.tdee) / 1100); if (isFinite(wk) && wk > 0) eta = `<p>Bei diesem Tempo erreichst du ${kg(p.goal)} in etwa ${fmt(Math.ceil(wk))} Wochen.</p>`; }
+  r.innerHTML = `<h2>Dein Tagesziel</h2><div><span class="big">${fmt(c.goal)}</span> kcal</div>${eta}<dl><dt>Grundumsatz in Ruhe</dt><dd>${fmt(c.bmr)} kcal</dd><dt>Verbrauch mit Bewegung</dt><dd>${fmt(c.tdee)} kcal</dd><dt>Eiweiß</dt><dd>${fmt(c.p)} g</dd><dt>Kohlenhydrate</dt><dd>${fmt(c.c)} g</dd><dt>Fett</dt><dd>${fmt(c.f)} g</dd><dt>BMI</dt><dd>${fmt(c.bmi, 1)}</dd></dl>${c.notes.map(n => `<p><b>${n}</b></p>`).join("")}<p style="font-size:14px">Schätzung nach der Mifflin-St.-Jeor-Formel. Mit jedem neuen Gewicht rechnet die App neu. In der Schwangerschaft, Stillzeit oder bei Krankheiten bitte ärztlich klären.</p>`;
+}
+$("pform").addEventListener("input", () => { dirty = true; drawResult(); });
+$("pform").onsubmit = async e => {
+  e.preventDefault(); const p = readProfile(), bad = typeof p === "string"; $("p-err").hidden = !bad; if (bad) return $("p-err").textContent = p;
+  if (!await put("profile", 0, p)) return; if (lastWeight() !== p.kg) await put("weights", today(), { kg: p.kg });
+  dirty = false; tab = "heute"; render(); scrollTo(0, 0); toast("Tagesziel gespeichert.");
+};
+$("wform").onsubmit = async e => {
+  e.preventDefault(); const w = num($("w-kg").value), d = $("w-day").value || today(), bad = !(w >= 30 && w <= 350) || d > today(); $("w-err").hidden = !bad;
+  if (bad) return $("w-err").textContent = "Bitte ein Gewicht zwischen 30 und 350 kg und kein Datum in der Zukunft eingeben.";
+  const old = S.weights[d]; if (await put("weights", d, { kg: w })) { $("w-kg").value = ""; $("w-day").value = today(); fillProfile(); toast(`${kg(w)} gespeichert.`, () => put("weights", d, old || null)); }
+};
+
+/* ---------- Dialog ---------- */
+const dlg = $("dlg"); let mode = "suche", food = null, editId = null, stream = null, scanId = 0;
+$("d-meal").innerHTML = MEALS.map(([v, n]) => `<option value="${v}">${n}</option>`).join("");
+function show(m) {
+  if (m !== "scan") stopCam(); mode = m;
+  for (const x of ["suche", "scan", "eigen", "menge"]) $("m-" + x).hidden = x !== m;
+  $("d-seg").hidden = m === "menge"; $("d-seg").querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", b.dataset.m === m));
+  if (m === "suche") hits();
+}
+function openAdd(meal, m = "suche") { if (!ready) return toast("Noch nicht geladen, bitte kurz warten."); editId = null; food = null; $("d-title").textContent = "Hinzufügen"; $("d-meal").value = meal || mealNow(); $("q").value = ""; msg(""); clearOwn(); show(m); if (!dlg.open) dlg.showModal(); }
+const clearOwn = () => { $("m-eigen").reset(); $("e-note").textContent = ""; $("e-err").hidden = true; $("e-gl").hidden = false; };
+dlg.addEventListener("close", () => { stopCam(); scanId++; });
+$("d-close").onclick = () => dlg.close();
+dlg.onclick = e => { if (e.target === dlg) dlg.close(); };
+$("d-seg").onclick = e => { const m = e.target.dataset.m; if (m) show(m); };
+const own = () => Object.entries(S.foods).map(([id, f]) => ({ ...f, id, own: true }));
+let shown = [], searchNo = 0;
+async function hits() {
+  const no = ++searchNo, norm = s => s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, ""), q = norm($("q").value.trim());
+  let l;
+  if (q) {
+    const cat = q.length > 2 ? [...(await loadCatalog()).values()] : []; if (no !== searchNo) return;
+    const ws = q.split(/\s+/); l = [...own(), ...BASIS, ...cat].filter(f => { const n = norm(f.n); return ws.every(w => n.includes(w)); });
+    l.sort((a, b) => !!b.own - !!a.own || norm(b.n).startsWith(q) - norm(a.n).startsWith(q)); l = l.slice(0, 40);
+  } else {
+    const seen = new Set(); l = [];
+    for (const e of Object.values(S.entries).sort((a, b) => b.at - a.at)) { if (seen.has(e.n) || l.length > 11) continue; seen.add(e.n); const u = e.unit === "g" ? 100 : 1, r = {}; for (const x of "kpcf") r[x] = e[x] / e.amt * u; l.push({ n: e.n, ...r, g: e.amt, unit: e.unit }); }
+    for (const f of [...own().reverse(), ...BASIS]) if (l.length < 25 && !seen.has(f.n)) { seen.add(f.n); l.push(f); }
+  }
+  shown = l;
+  $("hits").innerHTML = (l.map((f, i) => `<button class="item" data-hit="${i}"><span>${esc(f.n)}${f.own ? "<small>Eigenes Lebensmittel</small>" : ""}</span><b>${fmt(f.k)} kcal <small>${f.unit === "x" ? "pro Portion" : "pro 100 g"}</small></b></button>`).join("") || `<p>Nichts gefunden.</p>`) + (q ? `<button data-new class="main" style="margin-top:10px">„${esc($("q").value.trim())}“ selbst eingeben</button>` : "");
+}
+$("q").oninput = hits;
+$("hits").onclick = e => { const b = e.target.closest("button"); if (!b) return; if ("new" in b.dataset) { const n = $("q").value.trim(); show("eigen"); $("e-name").value = n; $("e-k").focus(); } else amount(shown[+b.dataset.hit]); };
+function amount(f, amt) {
+  food = { ...f, unit: f.unit || "g" }; const g = food.unit === "g"; show("menge");
+  $("g-name").textContent = f.n; $("g-per").textContent = `${fmt(f.k)} kcal pro ${g ? "100 g" : "Portion"}`; $("g-lab").textContent = g ? "Menge in g oder ml" : "Anzahl Portionen";
+  $("g-amt").value = String(Math.round((amt ?? (g ? f.g || 100 : f.g || 1)) * 100) / 100).replace(".", ",");
+  const po = f.g || 100; $("g-chips").innerHTML = (g ? [...new Set([po / 2, po, po * 2, 100])] : [.5, 1, 1.5, 2]).map(x => `<button type="button" data-g="${x}">${fmt(x, 1)}${g ? " g" : ""}</button>`).join("");
+  $("g-save").textContent = editId ? "Änderung speichern" : "Eintragen"; $("g-del").hidden = !editId && !f.own; $("g-del").textContent = editId ? "Eintrag löschen" : "Eigenes Lebensmittel löschen"; $("g-back").hidden = !!editId; live();
+}
+const parts = a => { const q = a / (food.unit === "g" ? 100 : 1), r = {}; for (const x of "kpcf") r[x] = Math.round((food[x] || 0) * q * 10) / 10; return r; };
+function live() { const a = num($("g-amt").value), ok = a > 0 && a <= 10000, r = ok ? parts(a) : {}; $("g-k").textContent = ok ? fmt(r.k) + " kcal" : "–"; $("g-m").textContent = ok ? `${fmt(r.p, 1)} g Eiweiß, ${fmt(r.c, 1)} g Kohlenhydrate, ${fmt(r.f, 1)} g Fett` : "Bitte eine Menge eingeben."; $("g-save").disabled = !ok; }
+$("g-amt").oninput = live; $("g-chips").onclick = e => { if (e.target.dataset.g) { $("g-amt").value = e.target.dataset.g.replace(".", ","); live(); } };
+$("g-back").onclick = () => show("suche");
+$("g-del").onclick = () => { const id = editId || food.id, list = editId ? "entries" : "foods", old = S[list][id]; put(list, id, null); dlg.close(); toast(`${old?.n || "Eintrag"} gelöscht.`, () => put(list, id, old)); };
+$("m-menge").onsubmit = async e => {
+  e.preventDefault(); const amt = num($("g-amt").value); if (!(amt > 0 && amt <= 10000)) return;
+  const old = editId && S.entries[editId], id = editId || uid(), v = { n: food.n, amt, unit: food.unit, ...parts(amt), meal: $("d-meal").value, day: old ? old.day : day(), at: old ? old.at : Date.now() };
+  dlg.close(); if (await put("entries", id, v)) toast(old ? "Änderung gespeichert." : `${food.n}: ${fmt(v.k)} kcal eingetragen.`, () => put("entries", id, old || null));
+};
+$("e-mode").onchange = () => $("e-gl").hidden = $("e-mode").value === "1";
+$("m-eigen").onsubmit = async e => {
+  e.preventDefault(); const er = t => { $("e-err").hidden = !t; $("e-err").textContent = t; }; er("");
+  const v = {}; for (const x of "kpcf") { const s = $("e-" + x).value.trim(); v[x] = s ? num(s) : 0; if (!(v[x] >= 0)) return er("Bitte nur Zahlen eingeben."); }
+  const g = $("e-mode").value === "100", po = num($("e-g").value), code = $("e-code").value.replace(/\D/g, "");
+  if (!$("e-name").value.trim()) return er("Bitte einen Namen eingeben.");
+  if (g && v.k > 900) return er("Mehr als 900 kcal pro 100 g gibt es nicht. Meinst du die ganze Portion?"); if (v.k > 10000) return er("Das sind zu viele Kalorien.");
+  if (g && v.p + v.c + v.f > 101) return er("Eiweiß, Kohlenhydrate und Fett ergeben zusammen mehr als 100 g.");
+  const f = { n: $("e-name").value.trim(), ...v, unit: g ? "g" : "x", g: g ? (po > 0 ? po : 100) : 1, ...(code ? { code } : {}) };
+  const same = own().find(x => code && x.code === code), id = same?.id || uid();
+  if (await put("foods", id, f)) amount({ ...f, id, own: true });
+};
+
+/* ---------- Scannen ---------- */
+const msg = t => { $("scanmsg").hidden = !t; $("scanmsg").textContent = t; };
+const valid = c => /^(\d{8}|\d{12,13})$/.test(c) && [...c].reverse().reduce((s, d, i) => s + d * (i % 2 ? 3 : 1), 0) % 10 === 0;
+const canon = c => c.length === 12 ? "0" + c : c;
+let zx = null, native = null;
+async function decoder() {
+  if (native === null) { native = false; try { if ("BarcodeDetector" in window && (await BarcodeDetector.getSupportedFormats()).includes("ean_13")) native = new BarcodeDetector({ formats: ["ean_13", "ean_8", "upc_a"] }); } catch {} }
+  if (!native && !zx) zx = await new Promise((ok, no) => { const s = document.createElement("script"); s.src = "zxing.min.js"; s.onload = () => { const Z = window.ZXing, r = new Z.MultiFormatReader(); r.setHints(new Map([[Z.DecodeHintType.POSSIBLE_FORMATS, [Z.BarcodeFormat.EAN_13, Z.BarcodeFormat.EAN_8, Z.BarcodeFormat.UPC_A]], [Z.DecodeHintType.TRY_HARDER, true]])); ok({ Z, r }); }; s.onerror = () => { s.remove(); no(new Error("load")); }; document.head.append(s); });
+}
+async function readCode(cv) {
+  if (native) { try { const r = (await native.detect(cv)).map(x => x.rawValue).find(valid); return r || null; } catch { native = false; await decoder(); } }
+  try { const t = zx.r.decodeWithState(new zx.Z.BinaryBitmap(new zx.Z.HybridBinarizer(new zx.Z.HTMLCanvasElementLuminanceSource(cv)))).getText(); return valid(t) ? t : null; } catch { return null; }
+}
+function stopCam() { stream?.getTracks().forEach(t => t.stop()); stream = null; $("vid").srcObject = null; $("cam").hidden = true; $("camgo").textContent = "Barcode mit Kamera scannen"; }
+$("camgo").onclick = async () => {
+  if (stream) return stopCam(); const my = ++scanId; msg("Kamera startet …"); let s;
+  try { s = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment", width: { ideal: 1280 } } }); }
+  catch { $("camgo").hidden = true; return msg("Die Live-Kamera ist hier nicht verfügbar. Fotografiere den Barcode oder tipp die Nummer ein."); }
+  if (my !== scanId || !dlg.open || mode !== "scan") return s.getTracks().forEach(t => t.stop());
+  stream = s; $("vid").srcObject = s; $("cam").hidden = false; $("camgo").textContent = "Kamera stoppen"; msg("Halte den Barcode in den Rahmen.");
+  try { await $("vid").play(); await decoder(); } catch { stopCam(); return msg("Der Scanner konnte nicht geladen werden. Tipp die Nummer bitte ein."); }
+  const cv = document.createElement("canvas");
+  while (stream === s) { const v = $("vid"); if (v.videoWidth) { cv.width = v.videoWidth; cv.height = v.videoHeight; cv.getContext("2d", { willReadFrequently: true }).drawImage(v, 0, 0); const c = await readCode(cv); if (stream !== s) return; if (c) { stopCam(); return lookup(c); } } await new Promise(r => setTimeout(r, 160)); }
+};
+async function picture(file, max) { const url = URL.createObjectURL(file); try { const im = new Image(); im.src = url; await im.decode(); const f = Math.min(1, max / Math.max(im.naturalWidth, im.naturalHeight)), cv = document.createElement("canvas"); cv.width = im.naturalWidth * f; cv.height = im.naturalHeight * f; cv.getContext("2d", { willReadFrequently: true }).drawImage(im, 0, 0, cv.width, cv.height); return cv; } finally { URL.revokeObjectURL(url); } }
+$("f-code").onchange = async e => {
+  const f = e.target.files[0]; e.target.value = ""; if (!f) return; stopCam(); const my = ++scanId; msg("Barcode wird gelesen …");
+  try { await decoder(); let c = null; for (const m of [1000, 1800, 600]) { c = await readCode(await picture(f, m)); if (c) break; } if (my !== scanId) return; c ? lookup(c) : msg("Auf dem Foto ist kein Barcode zu erkennen. Geh näher heran oder tipp die Nummer ein."); } catch { if (my === scanId) msg("Das Foto konnte nicht gelesen werden. Tipp die Nummer bitte ein."); }
+};
+$("codeform").onsubmit = e => { e.preventDefault(); const c = $("code").value.replace(/\D/g, ""); valid(c) ? lookup(c) : msg("Diese Nummer stimmt nicht. Bitte alle 8 oder 13 Ziffern prüfen."); };
+const clean = (r, cap) => { if (!r || typeof r !== "object" || !(+r.kcal >= 0) || r.kcal === null || +r.kcal > cap) return null; const n = x => Math.max(0, Math.round((+x || 0) * 10) / 10); return { n: String(r.name || "").slice(0, 80), k: n(r.kcal), p: n(r.protein), c: n(r.carbs), f: n(r.fat), g: n(r.portion) }; };
+function prefill(v, code, note, per100 = true) { show("eigen"); clearOwn(); $("e-mode").value = per100 ? "100" : "1"; $("e-gl").hidden = !per100; if (v) { $("e-name").value = v.n; for (const x of "kpcf") $("e-" + x).value = String(v[x]).replace(".", ","); if (v.g && per100) $("e-g").value = String(v.g).replace(".", ","); } $("e-code").value = code || ""; $("e-note").textContent = note; }
+let pendingCode = "";
+async function lookup(raw) {
+  const my = ++scanId, code = canon(raw); $("code").value = raw; pendingCode = "";
+  const mine = own().find(f => f.code && canon(f.code) === code); if (mine) return amount(mine);
+  msg(`Suche Produkt ${raw} …`); const c = (await loadCatalog()).get(code); if (my !== scanId) return; if (c) return amount(c);
+  if (sample && aiWeb) {
+    msg(`Suche ${raw} im Internet. Das kann etwas dauern …`);
+    try {
+      const r = await sample.json(`Suche im Web (z. B. Open Food Facts) das Lebensmittel mit dem EAN-Barcode ${raw}. Antworte nur mit JSON: {"found":true|false,"name":"Marke und Produkt","kcal":Zahl,"protein":Zahl,"carbs":Zahl,"fat":Zahl,"portion":Zahl,"url":"Quelle"}. Werte pro 100 g oder 100 ml, portion = übliche Portion in g. found nur dann true, wenn eine Quelle genau diesen Barcode nennt. Rate nie; sonst {"found":false}.`, { webSearch: true });
+      if (my !== scanId) return; const v = r?.found === true && clean(r, 900); let host = ""; try { host = new URL(r.url).hostname; } catch {}
+      if (v && v.n && host) return prefill(v, code, `Im Internet gefunden (${host}). Bitte kurz mit der Packung vergleichen.`);
+    } catch { if (my !== scanId) return; }
+  }
+  let offline = false;
+  if (!window.claude) {
+    msg(`Suche ${raw} bei Open Food Facts …`);
+    try {
+      const x = await fetch(`https://world.openfoodfacts.org/api/v2/product/${code}.json?fields=product_name,product_name_de,brands,nutriments,serving_quantity`, { signal: AbortSignal.timeout(12000) });
+      if (!x.ok && x.status !== 404) throw 0; const p = x.ok ? (await x.json()).product : null; if (my !== scanId) return;
+      const u = p?.nutriments || {}, k = u["energy-kcal_100g"] ?? (u["energy_100g"] != null ? u["energy_100g"] / 4.184 : null);
+      const name = p?.product_name_de || p?.product_name || "", brand = String(p?.brands || "").split(",")[0].trim();
+      const v = p && k != null && clean({ name: brand && !name.toLowerCase().includes(brand.toLowerCase()) ? brand + " " + name : name, kcal: k, protein: u.proteins_100g, carbs: u.carbohydrates_100g, fat: u.fat_100g, portion: p.serving_quantity }, 900);
+      if (v) return prefill(v, code, "Gefunden bei Open Food Facts. Bitte kurz mit der Packung vergleichen.");
+    } catch { if (my !== scanId) return; offline = true; }
+  }
+  if (offline) { $("e-code").value = code; return msg(`Open Food Facts ist gerade nicht erreichbar. Versuch es gleich noch einmal oder gib Produkt ${raw} unter „Eigene Eingabe“ ein.`); }
+  pendingCode = code; msg(sample && aiImg ? `Produkt ${raw} ist noch nicht bekannt. Fotografiere die Nährwerttabelle auf der Packung. Danach erkennt die App den Barcode sofort.` : `Produkt ${raw} ist noch nicht bekannt. Gib die Werte einmal unter „Eigene Eingabe“ ein. Danach erkennt die App den Barcode sofort.`);
+  if (!(sample && aiImg)) $("e-code").value = code;
+}
+async function ask(file, prompt) { const cv = await picture(file, 1400), b = await new Promise(r => cv.toBlob(r, "image/jpeg", .85)); return sample.json(prompt, { images: [b] }); }
+const aiErr = e => e?.code === "rate_limited" ? "Gerade sind keine weiteren Fotos möglich. Versuch es später noch einmal oder gib die Werte selbst ein." : e?.code === "not_granted" ? "Ohne deine Erlaubnis kann die App Fotos nicht auswerten. Gib die Werte bitte selbst ein." : "Das Foto konnte nicht ausgewertet werden. Versuch es noch einmal oder gib die Werte selbst ein.";
+async function photo(e, text, prompt, cap, done) { const f = e.target.files[0]; e.target.value = ""; if (!f || !sample) return; stopCam(); const my = ++scanId; msg(text); try { const r = await ask(f, prompt); if (my !== scanId) return; const v = clean(r, cap); v ? done(v) : msg("Auf dem Foto ist nichts Passendes zu erkennen. Versuch es mit mehr Licht und näher dran."); } catch (x) { if (my === scanId) msg(aiErr(x)); } }
+$("f-label").onchange = e => photo(e, "Nährwerttabelle wird gelesen …", `Lies die Nährwerttabelle auf dem Foto. Antworte nur mit JSON: {"name":"Produktname falls sichtbar, sonst leer","kcal":Zahl,"protein":Zahl,"carbs":Zahl,"fat":Zahl,"portion":Zahl oder 0}. Werte pro 100 g oder 100 ml, kcal statt kJ. Ist keine Tabelle lesbar: {"kcal":null}.`, 900, v => { const c = pendingCode; pendingCode = ""; prefill(v, c, "Vom Foto abgelesen. Bitte Werte prüfen und den Namen ergänzen."); });
+$("f-meal").onchange = e => photo(e, "Mahlzeit wird geschätzt …", `Schätze die Nährwerte der gesamten Mahlzeit auf dem Foto. Antworte nur mit JSON: {"name":"kurzer deutscher Name","kcal":Zahl,"protein":Zahl,"carbs":Zahl,"fat":Zahl,"portion":0}. Werte für die ganze gezeigte Portion. Ist kein Essen zu sehen: {"kcal":null}.`, 10000, v => prefill(v, "", "Grobe Schätzung vom Foto. Öl, Soßen und Portionsgröße sind schwer zu erkennen, bitte anpassen.", false));
+
+/* ---------- Personen und Sicherung (nur ohne Claude-Konto) ---------- */
+function drawPeople() { $("who").innerHTML = people.map(p => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join(""); $("who").value = me.id; $("who-name").textContent = people.length > 1 ? ": " + me.name : ""; }
+const savePeople = active => store.set("kalorien-personen", JSON.stringify(people)) && store.set("kalorien-aktiv", active);
+$("who").onchange = e => { if (savePeople(e.target.value)) location.reload(); };
+$("who-form").onsubmit = e => { e.preventDefault(); const n = $("who-new").value.trim(); if (!n) return; if (e.submitter?.id === "who-rename") { me.name = n; savePeople(me.id); $("who-new").value = ""; drawPeople(); return toast("Name geändert."); } const p = { id: uid(), name: n }; people.push(p); if (savePeople(p.id)) location.reload(); };
+$("save-file").onclick = () => { const a = document.createElement("a"), u = URL.createObjectURL(new Blob([JSON.stringify({ app: "kalorientagebuch", ...S })], { type: "application/json" })); a.href = u; a.download = `kalorien-${me.name.replace(/[^\p{L}\d]+/gu, "-")}-${today()}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(u), 5000); };
+$("load-file").onchange = async e => {
+  const f = e.target.files[0]; e.target.value = ""; if (!f) return;
+  try {
+    const d = JSON.parse(await f.text()); if (d.app !== "kalorientagebuch") throw 0;
+    const nums = (o, ks) => Object.fromEntries(ks.map(k => [k, Math.max(0, +o[k] || 0)])), isDay = x => /^\d{4}-\d\d-\d\d$/.test(x), map = (o, fn) => Object.fromEntries(Object.entries(o || {}).map(([k, v]) => [k, v && fn(v, k)]).filter(x => x[1])), unit = x => x === "x" ? "x" : "g", p = d.profile;
+    const next = {
+      profile: p ? { sex: p.sex === "m" ? "m" : "w", act: +p.act || 1.2, rate: +p.rate || 0, ...nums(p, ["age", "cm", "kg"]), goal: +p.goal || null, own: +p.own || null } : null,
+      entries: map(d.entries, x => isDay(x.day) && +x.amt > 0 && { n: String(x.n), unit: unit(x.unit), meal: "fmas".includes(x.meal) ? x.meal : "s", day: x.day, ...nums(x, ["amt", "k", "p", "c", "f", "at"]) }),
+      weights: map(d.weights, (x, k) => isDay(k) && +x.kg > 0 && { kg: +x.kg }),
+      foods: map(d.foods, x => ({ n: String(x.n), unit: unit(x.unit), ...nums(x, ["k", "p", "c", "f", "g"]), ...(x.code ? { code: String(x.code).replace(/\D/g, "") } : {}) })) };
+    const old = JSON.stringify(S), use = t => { if (!store.set(LS, t)) return toast("Speichern hat nicht geklappt."); loadLocal(); dirty = false; fillProfile(); render(); };
+    use(JSON.stringify(next)); toast("Sicherung geladen.", () => use(old));
+  } catch { toast("Das ist keine gültige Sicherung aus dieser App."); }
+};
+if (!window.claude && "serviceWorker" in navigator) { navigator.serviceWorker.register("sw.js").catch(() => {}); navigator.storage?.persist?.().catch(() => {}); }
+
+/* ---------- Bedienung ---------- */
+let tt, undo;
+function toast(t, u) { clearTimeout(tt); undo = u; $("t-text").textContent = t; $("t-undo").hidden = !u; $("toast").hidden = false; tt = setTimeout(() => $("toast").hidden = true, 6000); }
+$("t-undo").onclick = () => { $("toast").hidden = true; undo?.(); };
+document.querySelector("nav").onclick = e => { const t = e.target.dataset.tab; if (t) { tab = t; if (t === "profil") fillProfile(); render(); } };
+$("setup").onclick = () => { tab = "profil"; render(); scrollTo(0, 0); };
+function go(n) { const d = shift(day(), n); if (d > today()) return; picked = d === today() ? null : d; if (db && d < from) { from = shift(d, -60); watchEntries(); } render(); }
+$("prev").onclick = () => go(-1); $("next").onclick = () => go(1);
+$("meals").onclick = e => { const b = e.target.closest("button"); if (!b) return; if (b.dataset.add) return openAdd(b.dataset.add); const id = b.dataset.edit, x = S.entries[id]; if (!x) return; openAdd(x.meal); editId = id; $("d-title").textContent = "Eintrag ändern"; const u = x.unit === "g" ? 100 : 1, r = {}; for (const y of "kpcf") r[y] = x[y] / x.amt * u; amount({ n: x.n, ...r, unit: x.unit, g: x.amt }, x.amt); };
+$("wlist").onclick = e => { const k = e.target.dataset.delw; if (!k) return; const old = S.weights[k]; put("weights", k, null); toast("Gewicht gelöscht.", () => put("weights", k, old)); };
+let lastDay = today(); setInterval(() => { if (today() !== lastDay) { lastDay = today(); render(); } }, 60000);
+
+/* Offene Eingaben überstehen ein Neuladen, etwa nach der Kamera-Freigabe */
+const fields = () => [...document.querySelectorAll("input[id]:not([type=file]),select[id]")];
+const hot = window.claude?.hot;
+hot?.snapshot(() => ({ tab, picked, dirty, open: dlg.open, mode, editId, food, pendingCode, v: Object.fromEntries(fields().map(e => [e.id, e.value])) }));
+function restore(d) {
+  if (d?.v) { tab = d.tab; picked = d.picked; dirty = d.dirty; const set = () => { for (const [i, x] of Object.entries(d.v)) if ($(i) && (dirty || !i.startsWith("p-"))) $(i).value = x; }; set();
+    if (d.open) { pendingCode = d.pendingCode; editId = d.editId; dlg.showModal(); if (d.mode === "menge" && d.food) { amount(d.food); set(); live(); } else show(d.mode); if (editId) $("d-title").textContent = "Eintrag ändern"; $("e-gl").hidden = $("e-mode").value === "1"; } }
+  render(); boot(); bootAI();
+}
+document.querySelectorAll("[data-ai]").forEach(e => e.hidden = true);
+if (hot?.ready) hot.ready(restore); else restore(hot?.data);
+}
