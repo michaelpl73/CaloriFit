@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="de" data-version="1.13"><head><meta charset="utf-8">
+<html lang="de" data-version="1.14"><head><meta charset="utf-8">
 <title>CaloriFit</title>
 <meta name="claude:search" content="Kalorienzähler und Ernährungstagebuch auf Deutsch, ähnlich wie Yazio: Kalorienbedarf berechnen, Mahlzeiten eintragen, Barcodes, Nährwerttabellen und Teller fotografieren, eigene Lebensmittel anlegen und das Gewicht mit Verlaufskurve verfolgen. Ein Ring aus vier Mahlzeitenfarben auf blattgrünem Grund zeigt, wie viele Kalorien heute übrig sind. Calorie counter, food diary, weight tracker.">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
@@ -154,9 +154,10 @@ nav #scan{margin:0;border-radius:18px}nav #scan .ico{width:26px;height:26px}
   <p>Deine Einträge bleiben nur auf diesem Gerät, in diesem Browser. Eine Sicherung schützt dich, wenn das Handy verloren geht. Speichere sie am besten außerhalb des Handys, zum Beispiel in iCloud oder Google Drive.</p>
   <label>Wer benutzt die App?<select id="who"></select></label>
   <form id="who-form" class="row"><input id="who-new" style="flex:1 1 200px" maxlength="30" placeholder="Name" aria-label="Name der Person" required><button id="who-add">Person hinzufügen</button><button id="who-rename" class="txt">Aktuelle umbenennen</button></form>
-  <p id="saved" class="soft"></p><div class="row"><button id="save-file">Jetzt sichern</button><label class="file">Sicherung laden<input type="file" id="load-file" accept=".json,.txt,application/json,text/plain"></label></div><div id="ort" style="display:grid;gap:10px" hidden><h3>Fester Speicherort</h3><p id="ort-t"></p><div class="row"><button id="ort-set">Speicherort festlegen</button><button id="ort-del" class="txt" hidden>Speicherort vergessen</button></div></div><label>An die Sicherung erinnern<select id="remind-every"><option value="7">jede Woche</option><option value="30">jeden Monat</option><option value="0">nie</option></select></label></section></div>
+  <p id="saved" class="soft"></p><div class="row"><button id="save-file">Jetzt sichern</button><label class="file">Sicherung laden<input type="file" id="load-file" accept=".json,.txt,application/json,text/plain"></label><button id="vorher" class="txt" hidden>Stand vor dem Laden zurückholen</button></div><div id="ort" style="display:grid;gap:10px" hidden><h3>Fester Speicherort</h3><p id="ort-t"></p><div class="row"><button id="ort-set">Speicherort festlegen</button><button id="ort-del" class="txt" hidden>Speicherort vergessen</button></div></div><label>An die Sicherung erinnern<select id="remind-every"><option value="7">jede Woche</option><option value="30">jeden Monat</option><option value="0">nie</option></select></label></section></div>
 </main>
-<footer class="wrap"><details id="version"><summary>CaloriFit, Version 1.13 vom 28. Dezember 2026</summary>
+<footer class="wrap"><details id="version"><summary>CaloriFit, Version 1.14 vom 28. Dezember 2026</summary>
+<h3>1.14, 28. Dezember 2026</h3><ul><li>Leere Sicherungen werden weder gespeichert noch geladen</li><li>Vor dem Laden zeigt die App, was in der Sicherung steht, und hebt den bisherigen Stand auf</li><li>Bei jeder Person steht, wie viele Einträge sie auf diesem Gerät hat</li></ul>
 <h3>1.13, 28. Dezember 2026</h3><ul><li>Gewichtstrend in kg pro Woche, mit Vergleich zu deinem Plan</li><li>Ungefährer Zeitpunkt, an dem du dein Zielgewicht erreichst</li></ul>
 <h3>1.12, 28. Dezember 2026</h3><ul><li>„Zuletzt gegessen“ passend zur Mahlzeit, mit Plus sofort eingetragen</li><li>Ganze Mahlzeit vom Vortag übernehmen</li></ul>
 <h3>1.11, 28. Dezember 2026</h3><ul><li>Fester Speicherort für die Sicherung, auf Android und am PC mit Chrome</li><li>Erlaubt der Browser den Zugriff dauerhaft, sichert die App dort von selbst</li></ul>
@@ -208,6 +209,6 @@ nav #scan{margin:0;border-radius:18px}nav #scan .ico{width:26px;height:26px}
   <div class="row"><button type="button" class="txt" id="g-back">Zurück</button><button type="button" class="txt" id="g-del">Löschen</button></div></form>
 </div></dialog>
 <div id="toast" role="status" hidden><span id="t-text"></span><button id="t-undo">Rückgängig</button></div>
-<script src="lebensmittel.js?v=1.13"></script>
-<script src="app.js?v=1.13"></script>
+<script src="lebensmittel.js?v=1.14"></script>
+<script src="app.js?v=1.14"></script>
 </body></html>

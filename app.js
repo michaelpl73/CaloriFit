@@ -1,6 +1,6 @@
 {
 /* Seite und Programm müssen dieselbe Version haben. Bei jeder Änderung hier, in index.html (data-version, ?v=) und in sw.js erhöhen. */
-const VERSION = "1.13";
+const VERSION = "1.14";
 if (document.documentElement.dataset.version !== VERSION && !window.claude) {
   // Der Browser hat noch eine alte Seite im Zwischenspeicher: frisch holen und einmal neu laden
   let n = 9; try { n = +sessionStorage.getItem("kalorien-neu") || 0; sessionStorage.setItem("kalorien-neu", n + 1); } catch {}
@@ -226,7 +226,7 @@ function render() {
   byDay = null;
   document.querySelectorAll("[data-tab]").forEach(b => b.dataset.tab === tab ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current"));
   for (const t of ["heute", "verlauf", "profil"]) $(t).hidden = t !== tab;
-  if (tab === "heute") { drawDay(); drawRemind(); } if (tab === "verlauf") drawWeight(); if (tab === "profil") drawResult();
+  if (tab === "heute") { drawDay(); drawRemind(); } if (tab === "verlauf") drawWeight(); if (tab === "profil") { drawResult(); if (!$("daten").hidden) drawPeople(); }
 }
 function drawDay() {
   const d = day(), t = today(), pl = plan(), list = ofDay(d), s = total(list);
@@ -523,7 +523,11 @@ $("f-label").onchange = e => photo(e, "Nährwerttabelle wird gelesen …", `Lies
 $("f-meal").onchange = e => photo(e, "Mahlzeit wird geschätzt …", `Schätze die Nährwerte der gesamten Mahlzeit auf dem Foto. Antworte nur mit JSON: {"name":"kurzer deutscher Name","kcal":Zahl,"protein":Zahl,"carbs":Zahl,"fat":Zahl,"portion":0,"parts":"erkannte Bestandteile mit geschätzter Menge, z. B. Reis 180 g, Hähnchen 120 g"}. Werte für die ganze gezeigte Portion, passend zu den Mengen in parts. Ist kein Essen zu sehen: {"kcal":null}.`, 10000, v => prefill(v, "", (v.t ? `Erkannt: ${v.t}. ` : "") + "Grobe Schätzung vom Foto. Öl, Soßen und Portionsgröße sind schwer zu erkennen, bitte anpassen.", false));
 
 /* ---------- Personen und Sicherung (nur ohne Claude-Konto) ---------- */
-function drawPeople() { $("who").innerHTML = people.map(p => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join(""); $("who").value = me.id; $("who-name").textContent = people.length > 1 ? me.name : ""; drawSaved(); }
+const inhalt = d => { const e = Object.keys(d?.entries || {}).length, w = Object.keys(d?.weights || {}).length; return `${e} ${e === 1 ? "Eintrag" : "Einträge"}, ${w} ${w === 1 ? "Gewicht" : "Gewichte"}`; };
+const leer = d => !d?.profile && ![d?.entries, d?.weights, d?.foods].some(x => Object.keys(x || {}).length);
+const vonPerson = p => { if (p.id === me.id) return S; try { return JSON.parse(store.get("kalorien-v1" + (p.id ? "-" + p.id : ""))); } catch { return null; } };
+const VORHER = LS + "-vorher", LEER = "Hier ist noch nichts eingetragen, deshalb gibt es nichts zu sichern. Prüfe, ob oben die richtige Person gewählt ist.";
+function drawPeople() { $("vorher").hidden = !store.get(VORHER); $("who").innerHTML = people.map(p => `<option value="${esc(p.id)}">${esc(p.name)} (${inhalt(vonPerson(p))})</option>`).join(""); $("who").value = me.id; $("who-name").textContent = people.length > 1 ? me.name : ""; drawSaved(); }
 const SAVED = LS + "-gesichert";
 const SPAETER = LS + "-spaeter", TAKT = LS + "-erinnern", takt = () => +(store.get(TAKT) ?? 7); // Tage, 0 = nie
 const lang = d => date(d).toLocaleDateString("de-DE", { day: "numeric", month: "long", year: "numeric" });
@@ -545,7 +549,7 @@ let saving = false, ort = null, ortAus = false, autoTried = false;
 const kannOrt = !window.claude && "showSaveFilePicker" in window, stand = () => JSON.stringify({ app: "kalorientagebuch", ...S });
 const merker = (art, tu) => new Promise((ok, no) => { const o = indexedDB.open("calorifit", 1); o.onupgradeneeded = () => o.result.createObjectStore("ort"); o.onerror = () => no(o.error); o.onsuccess = () => { const t = o.result.transaction("ort", art), q = tu(t.objectStore("ort")); t.oncomplete = () => { ok(q.result); o.result.close(); }; t.onerror = t.onabort = () => { no(t.error); o.result.close(); }; }; });
 const gesichert = () => { store.set(SAVED, today()); store.del(SPAETER); drawSaved(); };
-function drawOrt() { $("ort").hidden = !kannOrt; $("ort-t").textContent = ort ? `„Jetzt sichern“ schreibt immer in die Datei „${ort.name}“.` : "Wähle einmal eine Datei aus, zum Beispiel in OneDrive. „Jetzt sichern“ schreibt dann immer dorthin, ohne zu fragen."; $("ort-set").textContent = ort ? "Anderen Speicherort wählen" : "Speicherort festlegen"; $("ort-del").hidden = !ort; }
+function drawOrt() { $("ort").hidden = !kannOrt; $("ort-t").textContent = ort ? `„Jetzt sichern“ schreibt immer in die Datei „${ort.name}“.` : "Lege einmal eine neue Datei an, zum Beispiel in OneDrive. „Jetzt sichern“ schreibt dann immer dorthin, ohne zu fragen. Wähle keine vorhandene Sicherung aus, sie würde dabei geleert."; $("ort-set").textContent = ort ? "Anderen Speicherort wählen" : "Speicherort festlegen"; $("ort-del").hidden = !ort; }
 const menge = d => Object.keys(d?.entries || {}).length + Object.keys(d?.weights || {}).length;
 // Schreibt und liest zur Kontrolle zurück. false = nicht gespeichert, weil die alte Sicherung deutlich voller ist
 async function schreiben(h, fragen) {
@@ -555,11 +559,12 @@ async function schreiben(h, fragen) {
   if (await (await h.getFile()).text() !== json) throw new Error("Kontrolle"); return true;
 }
 async function autoSave() { // ohne Tippen, nur wenn der Browser den Zugriff dauerhaft erlaubt
-  if (saving) return; saving = true;
+  if (saving || leer(S)) return; saving = true;
   try { if (await ort.queryPermission({ mode: "readwrite" }) === "granted" && await schreiben(ort, false)) { gesichert(); toast("Automatisch gesichert."); } } catch {} finally { saving = false; }
 }
 $("ort-set").onclick = async () => {
-  let h; try { h = await showSaveFilePicker({ id: "calorifit", suggestedName: `calorifit-${me.name.replace(/[^\p{L}\d]+/gu, "-")}.json`, types: [{ description: "CaloriFit-Sicherung", accept: { "application/json": [".json"] } }] }); }
+  if (leer(S)) return toast(LEER); // vor der Auswahl: Der Browser leert eine vorhandene Datei schon beim Auswählen
+  let h; try { h = await showSaveFilePicker({ id: "calorifit", suggestedName: `calorifit-${me.name.replace(/[^\p{L}\d]+/gu, "-")}-${today()}.json`, types: [{ description: "CaloriFit-Sicherung", accept: { "application/json": [".json"] } }] }); }
   catch (e) { return e?.name === "AbortError" ? undefined : toast("Der Speicherort ließ sich nicht öffnen."); }
   if (saving) return; saving = true;
   try { if (!await schreiben(h, true)) return; await merker("readwrite", o => o.put(h, LS)); ort = h; ortAus = false; gesichert(); toast("Speicherort gemerkt und gesichert."); }
@@ -568,6 +573,7 @@ $("ort-set").onclick = async () => {
 $("ort-del").onclick = async () => { ort = null; try { await merker("readwrite", o => o.delete(LS)); } catch {} drawOrt(); toast("Speicherort vergessen. Die Datei bleibt erhalten."); };
 async function bootOrt() { if (!kannOrt) return drawOrt(); try { ort = await merker("readonly", o => o.get(LS)) || null; } catch {} drawOrt(); drawRemind(); }
 async function backup() {
+  if (leer(S)) return toast(LEER);
   if (saving) return; saving = true;
   if (ort && !ortAus) {
     try {
@@ -603,9 +609,18 @@ $("load-file").onchange = async e => {
       entries: map(d.entries, x => isDay(x.day) && +x.amt > 0 && { n: String(x.n), unit: unit(x.unit), meal: "fmas".includes(x.meal) ? x.meal : "s", day: x.day, ...nums(x, ["amt", "k", "p", "c", "f", "at"]) }),
       weights: map(d.weights, (x, k) => isDay(k) && +x.kg > 0 && { kg: +x.kg }),
       foods: map(d.foods, x => ({ n: String(x.n), unit: unit(x.unit), ...nums(x, ["k", "p", "c", "f", "g"]), ...(x.code ? { code: String(x.code).replace(/\D/g, "") } : {}) })) };
+    if (leer(next)) return toast("Diese Sicherung ist leer. Es wurde nichts geändert.");
+    if (!leer(S) && !confirm(`Die Sicherung enthält ${inhalt(next)}. Sie ersetzt bei ${me.name}: ${inhalt(S)}. Laden?`)) return;
     const old = JSON.stringify(S), use = t => { if (!store.set(LS, t)) return toast("Speichern hat nicht geklappt."); loadLocal(); dirty = false; fillProfile(); render(); };
-    use(JSON.stringify(next)); toast("Sicherung geladen.", () => use(old));
+    if (!leer(S)) store.set(VORHER, old);
+    use(JSON.stringify(next)); drawPeople(); toast(`Geladen: ${inhalt(next)}.`, () => { use(old); drawPeople(); });
   } catch { toast("Das ist keine gültige Sicherung aus dieser App."); }
+};
+$("vorher").onclick = () => { // tauscht den Stand vor dem letzten Laden mit dem jetzigen
+  const alt = store.get(VORHER), jetzt = JSON.stringify(S); let d; try { d = JSON.parse(alt); } catch { return; }
+  if (!confirm(`Stand vor dem Laden zurückholen? Er enthält ${inhalt(d)}.`)) return;
+  if (!store.set(LS, alt)) return toast("Speichern hat nicht geklappt.");
+  store.set(VORHER, jetzt); loadLocal(); dirty = false; fillProfile(); render(); drawPeople(); toast(`Zurückgeholt: ${inhalt(S)}.`);
 };
 if (!window.claude && "serviceWorker" in navigator) { navigator.serviceWorker.register("sw.js", { updateViaCache: "none" }).catch(() => {}); navigator.storage?.persist?.().catch(() => {}); }
 
