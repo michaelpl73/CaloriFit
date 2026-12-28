@@ -1,6 +1,6 @@
 {
 /* Seite und Programm müssen dieselbe Version haben. Bei jeder Änderung hier, in index.html (data-version, ?v=) und in sw.js erhöhen. */
-const VERSION = "1.11";
+const VERSION = "1.12";
 if (document.documentElement.dataset.version !== VERSION && !window.claude) {
   // Der Browser hat noch eine alte Seite im Zwischenspeicher: frisch holen und einmal neu laden
   let n = 9; try { n = +sessionStorage.getItem("kalorien-neu") || 0; sessionStorage.setItem("kalorien-neu", n + 1); } catch {}
@@ -351,6 +351,14 @@ dlg.onclick = e => { if (e.target === dlg) dlg.close(); };
 $("d-seg").onclick = e => { const m = e.target.dataset.m; if (m) show(m); };
 const own = () => Object.entries(S.foods).map(([id, f]) => ({ ...f, id, own: true }));
 let shown = [], searchNo = 0;
+const mealName = () => MEALS.find(([m]) => m === $("d-meal").value)[1];
+// Einträge derselben Mahlzeit vom Tag davor, solange die Mahlzeit heute noch leer ist
+const vortag = () => { const m = $("d-meal").value, of = d => ofDay(d).map(x => x[1]).filter(e => e.meal === m); return of(day()).length ? [] : of(shift(day(), -1)); };
+async function nochmal(list, text) {
+  const d = day(), meal = $("d-meal").value, at = Date.now(), ids = []; dlg.close();
+  for (const [i, e] of list.entries()) { const id = uid(); if (!await put("entries", id, { ...e, day: d, meal, at: at + i })) break; ids.push(id); }
+  if (ids.length === list.length) toast(text, async () => { for (const id of ids) await put("entries", id, null); });
+}
 async function hits() {
   const no = ++searchNo, norm = s => s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, ""), q = norm($("q").value.trim());
   let l;
@@ -359,15 +367,25 @@ async function hits() {
     const ws = q.split(/\s+/); l = [...own(), ...BASIS, ...cat].filter(f => { const n = norm(f.n); return ws.every(w => n.includes(w)); });
     l.sort((a, b) => !!b.own - !!a.own || norm(b.n).startsWith(q) - norm(a.n).startsWith(q)); l = l.slice(0, 40);
   } else {
-    const seen = new Set(); l = [];
-    for (const e of Object.values(S.entries).sort((a, b) => b.at - a.at)) { if (seen.has(e.n) || l.length > 11) continue; seen.add(e.n); const u = e.unit === "g" ? 100 : 1, r = {}; for (const x of "kpcf") r[x] = e[x] / e.amt * u; l.push({ n: e.n, ...r, g: e.amt, unit: e.unit }); }
+    // Zuletzt gegessen: erst was es zu dieser Mahlzeit gab, dann der Rest, jeweils das Neueste zuerst
+    const seen = new Set(), m = $("d-meal").value; l = [];
+    for (const e of Object.values(S.entries).sort((a, b) => (b.meal === m) - (a.meal === m) || b.at - a.at)) { if (seen.has(e.n)) continue; if (l.length > 7) break; seen.add(e.n); const u = e.unit === "g" ? 100 : 1, r = {}; for (const x of "kpcf") r[x] = e[x] / e.amt * u; l.push({ n: e.n, ...r, g: e.amt, unit: e.unit, last: e }); }
     for (const f of [...own().reverse(), ...BASIS]) if (l.length < 25 && !seen.has(f.n)) { seen.add(f.n); l.push(f); }
   }
   shown = l;
-  $("hits").innerHTML = (l.map((f, i) => `<button class="item" data-hit="${i}"><span>${esc(f.n)}${f.own ? "<small>Eigenes Lebensmittel</small>" : ""}</span><b>${fmt(f.k)} kcal <small>${f.unit === "x" ? "pro Portion" : "pro 100 g"}</small></b></button>`).join("") || `<p>Nichts gefunden.</p>`) + (q ? `<button data-new class="main" style="margin-top:10px">„${esc($("q").value.trim())}“ selbst eingeben</button>` : "");
+  const amtText = e => e.unit === "g" ? fmt(e.amt, 1) + " g" : fmt(e.amt, 2) + " Portion" + (e.amt === 1 ? "" : "en");
+  const row = (f, i) => f.last ? `<div class="quick"><button class="item" data-hit="${i}"><span>${esc(f.n)}<small>${amtText(f.last)}</small></span><b>${fmt(f.last.k)} kcal</b></button><button data-quick="${i}" aria-label="${esc(f.n)}, ${amtText(f.last)}, sofort eintragen">${icon("M12 5v14M5 12h14")}</button></div>`
+    : `<button class="item" data-hit="${i}"><span>${esc(f.n)}${f.own ? "<small>Eigenes Lebensmittel</small>" : ""}</span><b>${fmt(f.k)} kcal <small>${f.unit === "x" ? "pro Portion" : "pro 100 g"}</small></b></button>`;
+  const rows = l.map(row), nl = l.filter(f => f.last).length, y = q ? [] : vortag();
+  $("hits").innerHTML = (y.length ? `<button data-copy class="copy"><span>${mealName()} ${day() === today() ? "von gestern" : "vom Vortag"} übernehmen<small>${esc(y.map(e => e.n).join(", "))}</small></span><b>${fmt(total(y.map(e => [0, e])).k)} kcal</b></button>` : "")
+    + (nl ? `<h3>Zuletzt gegessen</h3>${rows.slice(0, nl).join("")}<h3>Weitere Lebensmittel</h3>` : "") + (rows.slice(nl).join("") || (q ? "<p>Nichts gefunden.</p>" : ""))
+    + (q ? `<button data-new class="main" style="margin-top:10px">„${esc($("q").value.trim())}“ selbst eingeben</button>` : "");
 }
-$("q").oninput = hits;
-$("hits").onclick = e => { const b = e.target.closest("button"); if (!b) return; if ("new" in b.dataset) { const n = $("q").value.trim(); show("eigen"); $("e-name").value = n; $("e-k").focus(); } else amount(shown[+b.dataset.hit]); };
+$("q").oninput = hits; $("d-meal").onchange = () => { if (mode === "suche") hits(); };
+$("hits").onclick = e => { const b = e.target.closest("button"); if (!b) return;
+  if (b.dataset.quick) { const e = shown[+b.dataset.quick].last; return nochmal([e], `${e.n}: ${fmt(e.k)} kcal eingetragen.`); }
+  if ("copy" in b.dataset) { const l = vortag(); return nochmal(l, `${mealName()} übernommen: ${fmt(total(l.map(e => [0, e])).k)} kcal.`); }
+  if ("new" in b.dataset) { const n = $("q").value.trim(); show("eigen"); $("e-name").value = n; $("e-k").focus(); } else amount(shown[+b.dataset.hit]); };
 function amount(f, amt) {
   food = { ...f, unit: f.unit || "g" }; const g = food.unit === "g"; show("menge");
   $("g-name").textContent = f.n; $("g-per").textContent = `${fmt(f.k)} kcal pro ${g ? "100 g" : "Portion"}`; $("g-lab").textContent = g ? "Menge in g oder ml" : "Anzahl Portionen";

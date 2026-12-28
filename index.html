@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="de" data-version="1.11"><head><meta charset="utf-8">
+<html lang="de" data-version="1.12"><head><meta charset="utf-8">
 <title>CaloriFit</title>
 <meta name="claude:search" content="Kalorienzähler und Ernährungstagebuch auf Deutsch, ähnlich wie Yazio: Kalorienbedarf berechnen, Mahlzeiten eintragen, Barcodes, Nährwerttabellen und Teller fotografieren, eigene Lebensmittel anlegen und das Gewicht mit Verlaufskurve verfolgen. Ein Ring aus vier Mahlzeitenfarben auf blattgrünem Grund zeigt, wie viele Kalorien heute übrig sind. Calorie counter, food diary, weight tracker.">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
@@ -63,6 +63,7 @@ nav #scan{margin-left:auto;background:var(--mint);color:var(--deep);font-weight:
 .meal button{padding:0;display:grid;place-items:center;border-radius:50%}
 .item{display:flex;width:100%;gap:12px;justify-content:space-between;align-items:center;text-align:left;background:none;padding:8px 0;font-weight:400;border-radius:12px}
 .item span{overflow-wrap:anywhere}.item small{display:block}.item b{flex:none;font-weight:500}
+.quick{display:grid;grid-template-columns:minmax(0,1fr) 44px;gap:12px;align-items:center}.quick>button+button{padding:0;width:44px;height:44px;display:grid;place-items:center;border-radius:50%}#hits h3{margin:18px 0 6px}.copy{display:flex;width:100%;gap:12px;justify-content:space-between;align-items:center;text-align:left;padding:12px 16px}.copy span{overflow-wrap:anywhere}.copy small{display:block;font-size:14px;font-weight:400;color:var(--soft)}.copy b{flex:none;font-weight:500}
 .meals .item{padding:4px 56px;min-height:44px}
 
 /* Gewicht, Bedarf */
@@ -154,7 +155,8 @@ nav #scan{margin:0;border-radius:18px}nav #scan .ico{width:26px;height:26px}
   <form id="who-form" class="row"><input id="who-new" style="flex:1 1 200px" maxlength="30" placeholder="Name" aria-label="Name der Person" required><button id="who-add">Person hinzufügen</button><button id="who-rename" class="txt">Aktuelle umbenennen</button></form>
   <p id="saved" class="soft"></p><div class="row"><button id="save-file">Jetzt sichern</button><label class="file">Sicherung laden<input type="file" id="load-file" accept=".json,.txt,application/json,text/plain"></label></div><div id="ort" style="display:grid;gap:10px" hidden><h3>Fester Speicherort</h3><p id="ort-t"></p><div class="row"><button id="ort-set">Speicherort festlegen</button><button id="ort-del" class="txt" hidden>Speicherort vergessen</button></div></div><label>An die Sicherung erinnern<select id="remind-every"><option value="7">jede Woche</option><option value="30">jeden Monat</option><option value="0">nie</option></select></label></section></div>
 </main>
-<footer class="wrap"><details id="version"><summary>CaloriFit, Version 1.11 vom 28. Dezember 2026</summary>
+<footer class="wrap"><details id="version"><summary>CaloriFit, Version 1.12 vom 28. Dezember 2026</summary>
+<h3>1.12, 28. Dezember 2026</h3><ul><li>„Zuletzt gegessen“ passend zur Mahlzeit, mit Plus sofort eingetragen</li><li>Ganze Mahlzeit vom Vortag übernehmen</li></ul>
 <h3>1.11, 28. Dezember 2026</h3><ul><li>Fester Speicherort für die Sicherung, auf Android und am PC mit Chrome</li><li>Erlaubt der Browser den Zugriff dauerhaft, sichert die App dort von selbst</li></ul>
 <h3>1.10, 28. Dezember 2026</h3><ul><li>Erinnerung an die Sicherung im Tagebuch, wöchentlich, monatlich oder aus</li><li>Am Handy lässt sich die Sicherung direkt in iCloud, Google Drive oder „Dateien“ ablegen</li></ul>
 <h3>1.9.1, 27. Dezember 2026</h3><ul><li>„Essen fotografieren“ steht jetzt ganz oben unter „Scannen“</li></ul>
@@ -204,6 +206,6 @@ nav #scan{margin:0;border-radius:18px}nav #scan .ico{width:26px;height:26px}
   <div class="row"><button type="button" class="txt" id="g-back">Zurück</button><button type="button" class="txt" id="g-del">Löschen</button></div></form>
 </div></dialog>
 <div id="toast" role="status" hidden><span id="t-text"></span><button id="t-undo">Rückgängig</button></div>
-<script src="lebensmittel.js?v=1.11"></script>
-<script src="app.js?v=1.11"></script>
+<script src="lebensmittel.js?v=1.12"></script>
+<script src="app.js?v=1.12"></script>
 </body></html>
