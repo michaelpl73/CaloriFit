@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="de" data-version="1.12"><head><meta charset="utf-8">
+<html lang="de" data-version="1.13"><head><meta charset="utf-8">
 <title>CaloriFit</title>
 <meta name="claude:search" content="Kalorienzähler und Ernährungstagebuch auf Deutsch, ähnlich wie Yazio: Kalorienbedarf berechnen, Mahlzeiten eintragen, Barcodes, Nährwerttabellen und Teller fotografieren, eigene Lebensmittel anlegen und das Gewicht mit Verlaufskurve verfolgen. Ein Ring aus vier Mahlzeitenfarben auf blattgrünem Grund zeigt, wie viele Kalorien heute übrig sind. Calorie counter, food diary, weight tracker.">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
@@ -72,6 +72,7 @@ main .page{padding-block:28px 48px}
 .form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}.form .all{grid-column:1/-1}
 .result{background:var(--hero);color:#fff;border-radius:28px;padding:24px;display:grid;gap:16px}
 .result dl{margin:0;display:grid;grid-template-columns:1fr auto;gap:8px 12px}.result dd{margin:0;font-weight:600;text-align:right}
+#trend{background:var(--card);border-radius:20px;padding:14px 18px;display:grid;gap:4px}#trend h2{font-size:17px}#trend p:empty{display:none}
 #chart{width:100%;height:270px;display:block}#chart text{fill:var(--soft);font-size:13px}
 .week{position:relative;display:flex;gap:8px;height:200px}.week div{flex:1;display:flex;flex-direction:column;justify-content:flex-end;gap:4px;text-align:center;font-size:13px}.week i{display:flex;flex-direction:column-reverse;border-radius:8px;overflow:hidden;background:var(--field);min-height:4px}.week span{position:relative;z-index:1;background:var(--bg);align-self:center;padding-inline:2px;line-height:1.2}.week hr{position:absolute;inset:auto 0 var(--y);margin:0;border:0;border-top:2px dashed var(--ink)}.key{display:flex;flex-wrap:wrap;gap:4px 16px;margin-top:12px;font-size:14px}.key span{display:flex;align-items:center;gap:8px}.key i{width:12px;height:12px;border-radius:50%;background:var(--c)}.week u{display:block;flex-basis:0}
 
@@ -122,7 +123,7 @@ nav #scan{margin:0;border-radius:18px}nav #scan .ico{width:26px;height:26px}
  <div class="wrap meals"><aside id="remind" aria-labelledby="remind-h" hidden><h3 id="remind-h">Zeit für eine Sicherung</h3><p id="remind-t"></p><div class="row"><button id="remind-go" class="main">Jetzt sichern</button><button id="remind-later" class="txt">Morgen erinnern</button></div></aside><div id="meals"></div></div>
 </div>
 <div id="verlauf" class="wrap page" hidden>
- <div class="two"><div style="display:grid;gap:16px"><h1>Gewicht</h1><div><span class="big" id="wnow">–</span><p id="wsay" class="soft"></p></div>
+ <div class="two"><div style="display:grid;gap:16px"><h1>Gewicht</h1><div><span class="big" id="wnow">–</span><p id="wsay" class="soft"></p></div><section id="trend" aria-labelledby="trend-h" hidden><h2 id="trend-h"></h2><p id="trend-t"></p></section>
   <form id="wform" class="form"><label>Gewicht in kg<input id="w-kg" inputmode="decimal" placeholder="z. B. 78,4" required></label><label>Datum<input id="w-day" type="date"></label><button class="main all">Gewicht speichern</button></form></div>
   <div><svg id="chart" role="img" aria-label="Gewichtsverlauf"></svg><p class="soft" id="chartnote"></p></div></div>
  <div class="two" style="margin-top:44px"><div><h2>Gegessen, letzte 7 Tage</h2><p class="soft" id="weeksay" style="margin-bottom:12px"></p><div class="week" id="week"></div><div class="key" id="weekkey"></div></div><div><h2>Einträge</h2><div id="wlist"></div></div></div>
@@ -155,7 +156,8 @@ nav #scan{margin:0;border-radius:18px}nav #scan .ico{width:26px;height:26px}
   <form id="who-form" class="row"><input id="who-new" style="flex:1 1 200px" maxlength="30" placeholder="Name" aria-label="Name der Person" required><button id="who-add">Person hinzufügen</button><button id="who-rename" class="txt">Aktuelle umbenennen</button></form>
   <p id="saved" class="soft"></p><div class="row"><button id="save-file">Jetzt sichern</button><label class="file">Sicherung laden<input type="file" id="load-file" accept=".json,.txt,application/json,text/plain"></label></div><div id="ort" style="display:grid;gap:10px" hidden><h3>Fester Speicherort</h3><p id="ort-t"></p><div class="row"><button id="ort-set">Speicherort festlegen</button><button id="ort-del" class="txt" hidden>Speicherort vergessen</button></div></div><label>An die Sicherung erinnern<select id="remind-every"><option value="7">jede Woche</option><option value="30">jeden Monat</option><option value="0">nie</option></select></label></section></div>
 </main>
-<footer class="wrap"><details id="version"><summary>CaloriFit, Version 1.12 vom 28. Dezember 2026</summary>
+<footer class="wrap"><details id="version"><summary>CaloriFit, Version 1.13 vom 28. Dezember 2026</summary>
+<h3>1.13, 28. Dezember 2026</h3><ul><li>Gewichtstrend in kg pro Woche, mit Vergleich zu deinem Plan</li><li>Ungefährer Zeitpunkt, an dem du dein Zielgewicht erreichst</li></ul>
 <h3>1.12, 28. Dezember 2026</h3><ul><li>„Zuletzt gegessen“ passend zur Mahlzeit, mit Plus sofort eingetragen</li><li>Ganze Mahlzeit vom Vortag übernehmen</li></ul>
 <h3>1.11, 28. Dezember 2026</h3><ul><li>Fester Speicherort für die Sicherung, auf Android und am PC mit Chrome</li><li>Erlaubt der Browser den Zugriff dauerhaft, sichert die App dort von selbst</li></ul>
 <h3>1.10, 28. Dezember 2026</h3><ul><li>Erinnerung an die Sicherung im Tagebuch, wöchentlich, monatlich oder aus</li><li>Am Handy lässt sich die Sicherung direkt in iCloud, Google Drive oder „Dateien“ ablegen</li></ul>
@@ -206,6 +208,6 @@ nav #scan{margin:0;border-radius:18px}nav #scan .ico{width:26px;height:26px}
   <div class="row"><button type="button" class="txt" id="g-back">Zurück</button><button type="button" class="txt" id="g-del">Löschen</button></div></form>
 </div></dialog>
 <div id="toast" role="status" hidden><span id="t-text"></span><button id="t-undo">Rückgängig</button></div>
-<script src="lebensmittel.js?v=1.12"></script>
-<script src="app.js?v=1.12"></script>
+<script src="lebensmittel.js?v=1.13"></script>
+<script src="app.js?v=1.13"></script>
 </body></html>

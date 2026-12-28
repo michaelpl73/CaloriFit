@@ -1,6 +1,6 @@
 {
 /* Seite und Programm müssen dieselbe Version haben. Bei jeder Änderung hier, in index.html (data-version, ?v=) und in sw.js erhöhen. */
-const VERSION = "1.12";
+const VERSION = "1.13";
 if (document.documentElement.dataset.version !== VERSION && !window.claude) {
   // Der Browser hat noch eine alte Seite im Zwischenspeicher: frisch holen und einmal neu laden
   let n = 9; try { n = +sessionStorage.getItem("kalorien-neu") || 0; sessionStorage.setItem("kalorien-neu", n + 1); } catch {}
@@ -260,12 +260,39 @@ function drawWeight() {
     const first = S.weights[ks[0]].kg, d = w - first; say = ks.length > 1 ? `${d > 0 ? "+" : d < 0 ? "−" : "±"}${kg(Math.abs(d))} seit ${short(ks[0])}` : "Erster Wert gespeichert.";
     if (p?.goal) { const r = Math.abs(w - p.goal); say += r < .05 ? ". Zielgewicht erreicht." : `, noch ${kg(r)} bis zum Ziel`; }
   }
-  $("wsay").textContent = say;
+  $("wsay").textContent = say; drawTrend();
   $("wlist").innerHTML = ks.length ? ks.slice(-12).reverse().map(k => `<div class="item"><span>${date(k).toLocaleDateString("de-DE", { weekday: "short", day: "numeric", month: "long" })}</span><span class="row"><b>${kg(S.weights[k].kg)}</b><button class="txt" data-delw="${esc(k)}" aria-label="Gewicht vom ${short(k)} löschen">Löschen</button></span></div>`).join("") : `<p class="soft">Noch keine Gewichte gespeichert.</p>`;
   drawChart();
   const pl = plan(), days = [6, 5, 4, 3, 2, 1, 0].map(n => { const d = shift(today(), -n); return [d, total(ofDay(d)).k, MEALS.map(([m]) => [m, total(ofDay(d).filter(([, e]) => e.meal === m)).k])]; }), used = days.filter(x => x[1] > 0), mx = Math.max(pl?.goal || 0, ...days.map(x => x[1]), 1);
   $("weeksay").textContent = used.length ? `Im Schnitt ${fmt(used.reduce((a, x) => a + x[1], 0) / used.length)} kcal an ${used.length} ${used.length === 1 ? "Tag" : "Tagen"} mit Einträgen${pl ? `. Gestrichelt: dein Ziel, ${fmt(pl.goal)} kcal` : ""}` : "In den letzten 7 Tagen ist nichts eingetragen.";
   $("week").innerHTML = (pl ? `<hr style="--y:${(23.5 + pl.goal / mx * 144).toFixed(1)}px">` : "") + days.map(([d, k, ms]) => `<div>${k ? `<span>${fmt(k)}</span>` : ""}<i style="height:${k / mx * 72}%">${ms.map(([m, v]) => v ? `<u style="flex-grow:${v / k};background:var(--${m})"></u>` : "").join("")}</i>${date(d).toLocaleDateString("de-DE", { weekday: "short" })}</div>`).join("");
+}
+// Ausgleichsgerade über die letzten 28 Tage: kg pro Woche, samt Unsicherheit durch die täglichen Schwankungen
+function trend() {
+  const ks = Object.keys(S.weights).sort().filter(k => k > shift(today(), -28)), n = ks.length; if (n < 4) return null;
+  const x = ks.map(k => Math.round((date(k) - date(ks[0])) / 864e5)), y = ks.map(k => S.weights[k].kg), mx = x.reduce((a, b) => a + b) / n, my = y.reduce((a, b) => a + b) / n;
+  if (x[n - 1] < 13) return null;
+  const sxx = x.reduce((a, b) => a + (b - mx) ** 2, 0), b = x.reduce((a, v, i) => a + (v - mx) * (y[i] - my), 0) / sxx;
+  const rest = y.reduce((a, v, i) => a + (v - my - b * (x[i] - mx)) ** 2, 0);
+  return { rate: b * 7, se: Math.sqrt(rest / (n - 2) / sxx) * 7, now: my + b * (x[n - 1] - mx), last: ks[n - 1] };
+}
+function drawTrend() {
+  const t = trend(), p = S.profile, pl = plan(), say = (h, l = []) => { $("trend-h").textContent = h; $("trend-t").textContent = l.join(" "); };
+  $("trend").hidden = !Object.keys(S.weights).length;
+  if (!t) return say("Trend kommt noch", ["Dafür braucht die App mindestens 4 Werte, verteilt über zwei Wochen innerhalb der letzten 28 Tage."]);
+  const a = Math.abs(t.rate), sure = a > 2 * t.se, want = pl?.rate || 0, fast = t.rate < -Math.max(1, t.now * .01), l = [];
+  if (a < .1 && t.se < .15) { say("Trend: Gewicht stabil", [want ? `Dein Plan ist ${fmt(Math.abs(want), 2)} kg pro Woche ${want < 0 ? "abnehmen" : "zunehmen"}. Bleibt es zwei weitere Wochen so, prüfe, ob alles eingetragen ist, auch Getränke, Öl und Snacks.` : pl ? "Das passt zu deinem Ziel, das Gewicht zu halten." : ""]); return; }
+  if (!sure || a < .1) return say("Trend: noch nicht eindeutig", ["Die täglichen Schwankungen sind größer als die Veränderung. Mit weiteren Werten wird es klarer."]);
+  if (fast) l.push("Das ist sehr schnell. In den ersten Wochen ist das oft Wasser. Hält es an, iss etwas mehr, und nimmst du ungewollt ab, sprich mit deiner Ärztin oder deinem Arzt.");
+  else if (want) {
+    const same = Math.sign(want) === Math.sign(t.rate), diff = a - Math.abs(want), tol = Math.max(.15, 1.5 * t.se), plan_ = `${`${fmt(Math.abs(want), 2)} kg`} pro Woche`;
+    l.push(!same ? `Geplant war ${want < 0 ? "abnehmen" : "zunehmen"}, ${plan_}.` : Math.abs(diff) <= tol ? `Das passt zu deinem Plan von ${plan_}.` : `Das ist ${diff > 0 ? "schneller" : "langsamer"} als dein Plan von ${plan_}.`);
+  } else if (pl) l.push("Dein Tagesziel ist darauf ausgelegt, das Gewicht zu halten.");
+  // Prognose nur Richtung Ziel, nur für Erwachsene und nicht ins Untergewicht
+  const left = p?.goal ? p.goal - t.now : 0, wk = left / t.rate;
+  if (want && !fast && p.age >= 18 && Math.sign(want) === Math.sign(t.rate) && wk > .5 && wk <= 104 && (want > 0 || p.goal / (p.cm / 100) ** 2 >= 18.5))
+    l.push(`Geht es so weiter, erreichst du ${kg(p.goal)} ${wk < 8 ? `in ungefähr ${Math.round(wk) < 2 ? "einer Woche" : Math.round(wk) + " Wochen"}` : `ungefähr im ${date(shift(t.last, Math.round(wk * 7))).toLocaleDateString("de-DE", { month: "long", year: "numeric" })}`}.`);
+  say(`Trend: ${kg(a)} ${t.rate < 0 ? "weniger" : "mehr"} pro Woche`, l);
 }
 function drawChart() {
   const svg = $("chart"), W = svg.clientWidth, H = 270; if (!W) return;
