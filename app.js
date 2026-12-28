@@ -1,6 +1,6 @@
 {
 /* Seite und Programm müssen dieselbe Version haben. Bei jeder Änderung hier, in index.html (data-version, ?v=) und in sw.js erhöhen. */
-const VERSION = "1.9.1";
+const VERSION = "1.10";
 if (document.documentElement.dataset.version !== VERSION && !window.claude) {
   // Der Browser hat noch eine alte Seite im Zwischenspeicher: frisch holen und einmal neu laden
   let n = 9; try { n = +sessionStorage.getItem("kalorien-neu") || 0; sessionStorage.setItem("kalorien-neu", n + 1); } catch {}
@@ -226,7 +226,7 @@ function render() {
   byDay = null;
   document.querySelectorAll("[data-tab]").forEach(b => b.dataset.tab === tab ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current"));
   for (const t of ["heute", "verlauf", "profil"]) $(t).hidden = t !== tab;
-  if (tab === "heute") drawDay(); if (tab === "verlauf") drawWeight(); if (tab === "profil") drawResult();
+  if (tab === "heute") { drawDay(); drawRemind(); } if (tab === "verlauf") drawWeight(); if (tab === "profil") drawResult();
 }
 function drawDay() {
   const d = day(), t = today(), pl = plan(), list = ofDay(d), s = total(list);
@@ -480,11 +480,39 @@ $("f-meal").onchange = e => photo(e, "Mahlzeit wird geschätzt …", `Schätze d
 /* ---------- Personen und Sicherung (nur ohne Claude-Konto) ---------- */
 function drawPeople() { $("who").innerHTML = people.map(p => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join(""); $("who").value = me.id; $("who-name").textContent = people.length > 1 ? me.name : ""; drawSaved(); }
 const SAVED = LS + "-gesichert";
-function drawSaved() { const d = store.get(SAVED); $("saved").textContent = d ? `Letzte Sicherung: ${date(d).toLocaleDateString("de-DE", { day: "numeric", month: "long", year: "numeric" })}` : "Noch keine Sicherung heruntergeladen."; }
+const SPAETER = LS + "-spaeter", TAKT = LS + "-erinnern", takt = () => +(store.get(TAKT) ?? 7); // Tage, 0 = nie
+const lang = d => date(d).toLocaleDateString("de-DE", { day: "numeric", month: "long", year: "numeric" });
+function drawSaved() { const d = store.get(SAVED); $("saved").textContent = d ? `Letzte Sicherung: ${lang(d)}` : "Noch keine Sicherung gespeichert."; $("remind-every").value = String(takt()); drawRemind(); }
+// Fällig, wenn seit der letzten Sicherung (oder dem ersten Eintrag) genug Tage vergangen sind und es seitdem Daten gibt
+function drawRemind() {
+  const box = $("remind"), n = takt(), last = store.get(SAVED); box.hidden = true;
+  if (!ready || db || window.claude || !n || (store.get(SPAETER) || "") > today()) return;
+  const days = [...Object.keys(S.weights), ...Object.values(S.entries).map(e => e.day)]; if (!days.length) return;
+  const from = last || days.reduce((a, b) => a < b ? a : b); if (shift(from, n) > today() || (last && !days.some(d => d >= last))) return;
+  $("remind-t").textContent = last ? `Deine letzte Sicherung ist vom ${lang(last)}.` : "Du hast deine Daten noch nie gesichert. Geht das Handy verloren, sind sie sonst weg."; box.hidden = false;
+}
 const savePeople = active => store.set("kalorien-personen", JSON.stringify(people)) && store.set("kalorien-aktiv", active);
 $("who").onchange = e => { if (savePeople(e.target.value)) location.reload(); };
 $("who-form").onsubmit = e => { e.preventDefault(); const n = $("who-new").value.trim(); if (!n) return; if (e.submitter?.id === "who-rename") { me.name = n; savePeople(me.id); $("who-new").value = ""; drawPeople(); return toast("Name geändert."); } const p = { id: uid(), name: n }; people.push(p); if (savePeople(p.id)) location.reload(); };
-$("save-file").onclick = () => { const a = document.createElement("a"), u = URL.createObjectURL(new Blob([JSON.stringify({ app: "kalorientagebuch", ...S })], { type: "application/json" })); a.href = u; a.download = `calorifit-${me.name.replace(/[^\p{L}\d]+/gu, "-")}-${today()}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(u), 5000); store.set(SAVED, today()); drawSaved(); };
+let saving = false;
+async function backup() {
+  if (saving) return; saving = true;
+  const json = JSON.stringify({ app: "kalorientagebuch", ...S }), name = `calorifit-${me.name.replace(/[^\p{L}\d]+/gu, "-")}-${today()}`;
+  const done = () => { store.set(SAVED, today()); store.del(SPAETER); drawSaved(); };
+  try {
+    // Am Handy den Teilen-Dialog öffnen: iCloud, Google Drive, Dateien, Mail. Manche Browser erlauben dort nur .txt.
+    if (matchMedia("(pointer: coarse)").matches && navigator.canShare) for (const [end, type] of [["json", "application/json"], ["txt", "text/plain"]]) {
+      const files = [new File([json], `${name}.${end}`, { type })]; if (!navigator.canShare({ files })) continue;
+      try { await navigator.share({ files }); done(); return toast("Sicherung weitergegeben."); }
+      catch (e) { if (e?.name === "AbortError") return toast("Nicht gesichert. Wähle einen Ort aus, damit die Sicherung zählt."); break; }
+    }
+    const a = document.createElement("a"), u = URL.createObjectURL(new Blob([json], { type: "application/json" })); a.href = u; a.download = name + ".json"; a.click(); setTimeout(() => URL.revokeObjectURL(u), 5000);
+    done(); toast("Sicherung heruntergeladen.");
+  } finally { saving = false; }
+}
+$("save-file").onclick = $("remind-go").onclick = backup;
+$("remind-later").onclick = () => { store.set(SPAETER, shift(today(), 1)); drawRemind(); toast("Erinnerung kommt morgen wieder."); };
+$("remind-every").onchange = e => { store.set(TAKT, e.target.value); store.del(SPAETER); drawSaved(); };
 $("load-file").onchange = async e => {
   const f = e.target.files[0]; e.target.value = ""; if (!f) return;
   try {
