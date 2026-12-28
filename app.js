@@ -1,6 +1,6 @@
 {
 /* Seite und Programm müssen dieselbe Version haben. Bei jeder Änderung hier, in index.html (data-version, ?v=) und in sw.js erhöhen. */
-const VERSION = "1.14";
+const VERSION = "1.15";
 if (document.documentElement.dataset.version !== VERSION && !window.claude) {
   // Der Browser hat noch eine alte Seite im Zwischenspeicher: frisch holen und einmal neu laden
   let n = 9; try { n = +sessionStorage.getItem("kalorien-neu") || 0; sessionStorage.setItem("kalorien-neu", n + 1); } catch {}
@@ -248,7 +248,7 @@ function drawDay() {
   $("macros").innerHTML = [["Eiweiß", "p"], ["Kohlenhydrate", "c"], ["Fett", "f"]].map(([n, x]) => `<div><div class="row sp"><span>${n}</span><b>${fmt(s[x])}${pl ? " / " + fmt(pl[x]) : ""} g</b></div><div class="bar"><i style="width:${pl ? Math.min(100, s[x] / pl[x] * 100) : 0}%"></i></div></div>`).join("");
   $("start").hidden = !!pl || !ready; $("hero").classList.toggle("first", ready && !pl && !list.length); $("macros").hidden = !pl && !list.length;
   $("ios").hidden = !!db || !!window.claude || !/iPhone|iPad/.test(navigator.userAgent) || !!navigator.standalone;
-  $("meals").innerHTML = MEALS.map(([m, n]) => { const l = list.filter(([, e]) => e.meal === m); return `<section><div class="meal${l.length ? "" : " none"}"><span class="pic" style="--c:var(--${m})">${icon(PICS[m])}</span><h2>${n}</h2><b>${fmt(total(l).k)} kcal</b><button data-add="${m}" aria-label="Zu ${n} hinzufügen">${icon("M12 5v14M5 12h14")}</button></div>${l.map(([id, e]) => `<button class="item" data-edit="${esc(id)}"><span>${esc(e.n)}<small>${e.unit === "g" ? fmt(e.amt, 1) + " g" : fmt(e.amt, 2) + " Portion" + (e.amt === 1 ? "" : "en")}</small></span><b>${fmt(e.k)} kcal</b></button>`).join("")}</section>`; }).join("");
+  $("meals").innerHTML = MEALS.map(([m, n]) => { const l = list.filter(([, e]) => e.meal === m); return `<section><div class="meal${l.length ? "" : " none"}"><span class="pic" style="--c:var(--${m})">${icon(PICS[m])}</span><h2>${n}</h2><b>${fmt(total(l).k)} kcal</b><button data-add="${m}" aria-label="Zu ${n} hinzufügen">${icon("M12 5v14M5 12h14")}</button></div>${l.map(([id, e]) => `<button class="item" data-edit="${esc(id)}"><span>${esc(e.n)}<small>${e.unit === "g" ? fmt(e.amt, 1) + " g" : fmt(e.amt, 2) + " Portion" + (e.amt === 1 ? "" : "en")}</small></span><b>${fmt(e.k)} kcal</b></button>`).join("")}${l.length > 1 ? `<button class="txt merge" data-merge="${m}" aria-label="${n}: Einträge zusammenfassen">Zusammenfassen</button>` : ""}</section>`; }).join("");
 }
 function drawWeight() {
   const ks = Object.keys(S.weights).sort(), w = lastWeight(), p = S.profile;
@@ -402,7 +402,7 @@ async function hits() {
   shown = l;
   const amtText = e => e.unit === "g" ? fmt(e.amt, 1) + " g" : fmt(e.amt, 2) + " Portion" + (e.amt === 1 ? "" : "en");
   const row = (f, i) => f.last ? `<div class="quick"><button class="item" data-hit="${i}"><span>${esc(f.n)}<small>${amtText(f.last)}</small></span><b>${fmt(f.last.k)} kcal</b></button><button data-quick="${i}" aria-label="${esc(f.n)}, ${amtText(f.last)}, sofort eintragen">${icon("M12 5v14M5 12h14")}</button></div>`
-    : `<button class="item" data-hit="${i}"><span>${esc(f.n)}${f.own ? "<small>Eigenes Lebensmittel</small>" : ""}</span><b>${fmt(f.k)} kcal <small>${f.unit === "x" ? "pro Portion" : "pro 100 g"}</small></b></button>`;
+    : `<button class="item" data-hit="${i}"><span>${esc(f.n)}${f.own ? `<small>${f.aus ? esc(f.aus) : "Eigenes Lebensmittel"}</small>` : ""}</span><b>${fmt(f.k)} kcal <small>${f.unit === "x" ? "pro Portion" : "pro 100 g"}</small></b></button>`;
   const rows = l.map(row), nl = l.filter(f => f.last).length, y = q ? [] : vortag();
   $("hits").innerHTML = (y.length ? `<button data-copy class="copy"><span>${mealName()} ${day() === today() ? "von gestern" : "vom Vortag"} übernehmen<small>${esc(y.map(e => e.n).join(", "))}</small></span><b>${fmt(total(y.map(e => [0, e])).k)} kcal</b></button>` : "")
     + (nl ? `<h3>Zuletzt gegessen</h3>${rows.slice(0, nl).join("")}<h3>Weitere Lebensmittel</h3>` : "") + (rows.slice(nl).join("") || (q ? "<p>Nichts gefunden.</p>" : ""))
@@ -608,7 +608,7 @@ $("load-file").onchange = async e => {
       profile: p ? { sex: p.sex === "m" ? "m" : "w", act: +p.act || 1.2, rate: +p.rate || 0, ...nums(p, ["age", "cm", "kg"]), goal: +p.goal || null, own: +p.own || null } : null,
       entries: map(d.entries, x => isDay(x.day) && +x.amt > 0 && { n: String(x.n), unit: unit(x.unit), meal: "fmas".includes(x.meal) ? x.meal : "s", day: x.day, ...nums(x, ["amt", "k", "p", "c", "f", "at"]) }),
       weights: map(d.weights, (x, k) => isDay(k) && +x.kg > 0 && { kg: +x.kg }),
-      foods: map(d.foods, x => ({ n: String(x.n), unit: unit(x.unit), ...nums(x, ["k", "p", "c", "f", "g"]), ...(x.code ? { code: String(x.code).replace(/\D/g, "") } : {}) })) };
+      foods: map(d.foods, x => ({ n: String(x.n), unit: unit(x.unit), ...nums(x, ["k", "p", "c", "f", "g"]), ...(x.code ? { code: String(x.code).replace(/\D/g, "") } : {}), ...(x.aus ? { aus: String(x.aus) } : {}) })) };
     if (leer(next)) return toast("Diese Sicherung ist leer. Es wurde nichts geändert.");
     if (!leer(S) && !confirm(`Die Sicherung enthält ${inhalt(next)}. Sie ersetzt bei ${me.name}: ${inhalt(S)}. Laden?`)) return;
     const old = JSON.stringify(S), use = t => { if (!store.set(LS, t)) return toast("Speichern hat nicht geklappt."); loadLocal(); dirty = false; fillProfile(); render(); };
@@ -624,6 +624,29 @@ $("vorher").onclick = () => { // tauscht den Stand vor dem letzten Laden mit dem
 };
 if (!window.claude && "serviceWorker" in navigator) { navigator.serviceWorker.register("sw.js", { updateViaCache: "none" }).catch(() => {}); navigator.storage?.persist?.().catch(() => {}); }
 
+/* ---------- Zusammenfassen: mehrere Einträge werden ein eigenes Lebensmittel, etwa Kaffee mit Milch ---------- */
+const mdlg = $("mdlg"); let mList = [];
+const mAmt = e => e.unit === "g" ? fmt(e.amt, 1) + " g" : fmt(e.amt, 2) + " Portion" + (e.amt === 1 ? "" : "en");
+const mSel = () => [...$("m-list").querySelectorAll("input:checked")].map(i => mList[+i.value]);
+function mSum() { const l = mSel(), s = total(l); $("m-sum").textContent = l.length > 1 ? `Zusammen ${fmt(s.k)} kcal, ${fmt(s.p, 1)} g Eiweiß, ${fmt(s.c, 1)} g Kohlenhydrate, ${fmt(s.f, 1)} g Fett` : "Wähle mindestens zwei Einträge."; $("m-save").disabled = l.length < 2; }
+function openMerge(m) {
+  mList = ofDay(day()).filter(([, e]) => e.meal === m); $("m-form").reset(); $("m-form").querySelectorAll("[aria-invalid]").forEach(clearErr);
+  $("m-list").innerHTML = mList.map(([, e], i) => `<label class="pick"><input type="checkbox" value="${i}" ${mList.length === 2 ? "checked" : ""}><span>${esc(e.n)}<small>${mAmt(e)}</small></span><b>${fmt(e.k)} kcal</b></label>`).join("");
+  mSum(); mdlg.showModal();
+}
+$("m-list").onchange = mSum; $("m-close").onclick = () => mdlg.close(); mdlg.onclick = e => { if (e.target === mdlg) mdlg.close(); };
+$("m-form").onsubmit = async e => {
+  e.preventDefault(); const l = mSel(), n = $("m-name").value.trim(); if (l.length < 2) return;
+  if (!n) return fieldErr(["m-name", "Bitte einen Namen eingeben."]);
+  if (own().some(f => f.n.toLowerCase() === n.toLowerCase())) return fieldErr(["m-name", "Diesen Namen gibt es schon. Wähle bitte einen anderen."]);
+  const s = total(l), v = {}; for (const x of "kpcf") v[x] = Math.round(s[x] * 10) / 10;
+  const fid = uid(), eid = uid(), a = l[0][1]; mdlg.close();
+  if (!await put("foods", fid, { n, ...v, unit: "x", g: 1, aus: l.map(([, x]) => `${x.n} ${mAmt(x)}`).join(" + ") })) return;
+  if (!await put("entries", eid, { n, amt: 1, unit: "x", ...v, meal: a.meal, day: a.day, at: Math.max(...l.map(x => x[1].at)) })) return;
+  for (const [id] of l) if (!await put("entries", id, null)) return;
+  toast(`„${n}“ gemerkt. Beim nächsten Mal reicht ein Tipp.`, async () => { for (const [id, x] of l) await put("entries", id, x); await put("entries", eid, null); await put("foods", fid, null); });
+};
+
 /* ---------- Bedienung ---------- */
 let tt, undo;
 function toast(t, u) { clearTimeout(tt); undo = u; $("t-text").textContent = t; $("t-undo").hidden = !u; $("toast").hidden = false; tt = setTimeout(() => $("toast").hidden = true, 6000); }
@@ -634,7 +657,7 @@ function go(n) { goDay(shift(day(), n)); }
 function goDay(d) { if (d > today()) d = today(); picked = d === today() ? null : d; if (db && d < from) { from = shift(d, -60); watchEntries(); } render(); }
 $("prev").onclick = () => go(-7); $("next").onclick = () => go(7);
 $("days").onclick = e => { const b = e.target.closest("[data-day]"); if (b) { goDay(b.dataset.day); $("days").querySelector("[aria-current]")?.focus({ preventScroll: true }); } };
-$("meals").onclick = e => { const b = e.target.closest("button"); if (!b) return; if (b.dataset.add) return openAdd(b.dataset.add); const id = b.dataset.edit, x = S.entries[id]; if (!x) return; openAdd(x.meal); editId = id; $("d-title").textContent = "Eintrag ändern"; const u = x.unit === "g" ? 100 : 1, r = {}; for (const y of "kpcf") r[y] = x[y] / x.amt * u; amount({ n: x.n, ...r, unit: x.unit, g: x.amt }, x.amt); };
+$("meals").onclick = e => { const b = e.target.closest("button"); if (!b) return; if (b.dataset.add) return openAdd(b.dataset.add); if (b.dataset.merge) return openMerge(b.dataset.merge); const id = b.dataset.edit, x = S.entries[id]; if (!x) return; openAdd(x.meal); editId = id; $("d-title").textContent = "Eintrag ändern"; const u = x.unit === "g" ? 100 : 1, r = {}; for (const y of "kpcf") r[y] = x[y] / x.amt * u; amount({ n: x.n, ...r, unit: x.unit, g: x.amt }, x.amt); };
 $("wlist").onclick = e => { const k = e.target.dataset.delw; if (!k) return; const old = S.weights[k]; put("weights", k, null); toast("Gewicht gelöscht.", () => put("weights", k, old)); };
 let lastDay = today(); setInterval(() => { if (today() !== lastDay) { lastDay = today(); render(); } }, 60000);
 
