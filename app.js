@@ -1,6 +1,6 @@
 {
 /* Seite und Programm müssen dieselbe Version haben. Bei jeder Änderung hier, in index.html (data-version, ?v=) und in sw.js erhöhen. */
-const VERSION = "1.10";
+const VERSION = "1.11";
 if (document.documentElement.dataset.version !== VERSION && !window.claude) {
   // Der Browser hat noch eine alte Seite im Zwischenspeicher: frisch holen und einmal neu laden
   let n = 9; try { n = +sessionStorage.getItem("kalorien-neu") || 0; sessionStorage.setItem("kalorien-neu", n + 1); } catch {}
@@ -489,16 +489,51 @@ function drawRemind() {
   if (!ready || db || window.claude || !n || (store.get(SPAETER) || "") > today()) return;
   const days = [...Object.keys(S.weights), ...Object.values(S.entries).map(e => e.day)]; if (!days.length) return;
   const from = last || days.reduce((a, b) => a < b ? a : b); if (shift(from, n) > today() || (last && !days.some(d => d >= last))) return;
+  if (ort && !autoTried) { autoTried = true; autoSave(); }
   $("remind-t").textContent = last ? `Deine letzte Sicherung ist vom ${lang(last)}.` : "Du hast deine Daten noch nie gesichert. Geht das Handy verloren, sind sie sonst weg."; box.hidden = false;
 }
 const savePeople = active => store.set("kalorien-personen", JSON.stringify(people)) && store.set("kalorien-aktiv", active);
 $("who").onchange = e => { if (savePeople(e.target.value)) location.reload(); };
 $("who-form").onsubmit = e => { e.preventDefault(); const n = $("who-new").value.trim(); if (!n) return; if (e.submitter?.id === "who-rename") { me.name = n; savePeople(me.id); $("who-new").value = ""; drawPeople(); return toast("Name geändert."); } const p = { id: uid(), name: n }; people.push(p); if (savePeople(p.id)) location.reload(); };
-let saving = false;
+/* Fester Speicherort: eine Datei, die der Browser sich merkt (Chrome und Edge, auf Android ab Version 132) */
+let saving = false, ort = null, ortAus = false, autoTried = false;
+const kannOrt = !window.claude && "showSaveFilePicker" in window, stand = () => JSON.stringify({ app: "kalorientagebuch", ...S });
+const merker = (art, tu) => new Promise((ok, no) => { const o = indexedDB.open("calorifit", 1); o.onupgradeneeded = () => o.result.createObjectStore("ort"); o.onerror = () => no(o.error); o.onsuccess = () => { const t = o.result.transaction("ort", art), q = tu(t.objectStore("ort")); t.oncomplete = () => { ok(q.result); o.result.close(); }; t.onerror = t.onabort = () => { no(t.error); o.result.close(); }; }; });
+const gesichert = () => { store.set(SAVED, today()); store.del(SPAETER); drawSaved(); };
+function drawOrt() { $("ort").hidden = !kannOrt; $("ort-t").textContent = ort ? `„Jetzt sichern“ schreibt immer in die Datei „${ort.name}“.` : "Wähle einmal eine Datei aus, zum Beispiel in OneDrive. „Jetzt sichern“ schreibt dann immer dorthin, ohne zu fragen."; $("ort-set").textContent = ort ? "Anderen Speicherort wählen" : "Speicherort festlegen"; $("ort-del").hidden = !ort; }
+const menge = d => Object.keys(d?.entries || {}).length + Object.keys(d?.weights || {}).length;
+// Schreibt und liest zur Kontrolle zurück. false = nicht gespeichert, weil die alte Sicherung deutlich voller ist
+async function schreiben(h, fragen) {
+  let alt = null; try { alt = JSON.parse(await (await h.getFile()).text()); } catch {}
+  if (alt && menge(S) < menge(alt) / 2 && !(fragen && confirm(`In der bisherigen Sicherung stehen ${menge(alt)} Einträge, auf diesem Gerät nur ${menge(S)}. Trotzdem überschreiben?`))) return false;
+  const json = stand(), w = await h.createWritable(); try { await w.write(json); await w.close(); } catch (e) { try { await w.abort(); } catch {} throw e; }
+  if (await (await h.getFile()).text() !== json) throw new Error("Kontrolle"); return true;
+}
+async function autoSave() { // ohne Tippen, nur wenn der Browser den Zugriff dauerhaft erlaubt
+  if (saving) return; saving = true;
+  try { if (await ort.queryPermission({ mode: "readwrite" }) === "granted" && await schreiben(ort, false)) { gesichert(); toast("Automatisch gesichert."); } } catch {} finally { saving = false; }
+}
+$("ort-set").onclick = async () => {
+  let h; try { h = await showSaveFilePicker({ id: "calorifit", suggestedName: `calorifit-${me.name.replace(/[^\p{L}\d]+/gu, "-")}.json`, types: [{ description: "CaloriFit-Sicherung", accept: { "application/json": [".json"] } }] }); }
+  catch (e) { return e?.name === "AbortError" ? undefined : toast("Der Speicherort ließ sich nicht öffnen."); }
+  if (saving) return; saving = true;
+  try { if (!await schreiben(h, true)) return; await merker("readwrite", o => o.put(h, LS)); ort = h; ortAus = false; gesichert(); toast("Speicherort gemerkt und gesichert."); }
+  catch { toast("An diesem Ort kann der Browser nicht speichern. Wähle bitte einen anderen."); } finally { saving = false; drawOrt(); }
+};
+$("ort-del").onclick = async () => { ort = null; try { await merker("readwrite", o => o.delete(LS)); } catch {} drawOrt(); toast("Speicherort vergessen. Die Datei bleibt erhalten."); };
+async function bootOrt() { if (!kannOrt) return drawOrt(); try { ort = await merker("readonly", o => o.get(LS)) || null; } catch {} drawOrt(); drawRemind(); }
 async function backup() {
   if (saving) return; saving = true;
-  const json = JSON.stringify({ app: "kalorientagebuch", ...S }), name = `calorifit-${me.name.replace(/[^\p{L}\d]+/gu, "-")}-${today()}`;
-  const done = () => { store.set(SAVED, today()); store.del(SPAETER); drawSaved(); };
+  if (ort && !ortAus) {
+    try {
+      if (await ort.queryPermission({ mode: "readwrite" }) !== "granted" && await ort.requestPermission({ mode: "readwrite" }) !== "granted") return toast("Nicht gesichert. Erlaube dem Browser bitte den Zugriff auf die Datei.");
+      if (await schreiben(ort, true)) { gesichert(); toast(`Gesichert in „${ort.name}“.`); }
+    } catch { ortAus = true; toast("Der feste Speicherort ist nicht erreichbar. Tippe noch einmal auf „Jetzt sichern“, um die Sicherung anders abzulegen."); }
+    finally { saving = false; }
+    return;
+  }
+  const json = stand(), name = `calorifit-${me.name.replace(/[^\p{L}\d]+/gu, "-")}-${today()}`;
+  const done = gesichert;
   try {
     // Am Handy den Teilen-Dialog öffnen: iCloud, Google Drive, Dateien, Mail. Manche Browser erlauben dort nur .txt.
     if (matchMedia("(pointer: coarse)").matches && navigator.canShare) for (const [end, type] of [["json", "application/json"], ["txt", "text/plain"]]) {
@@ -553,7 +588,7 @@ function restore(d) {
 }
 function start(d) {
   try { restore(d); } catch (e) { console.error(e); }
-  render(); boot(); bootAI();
+  render(); boot(); bootAI(); bootOrt();
 }
 document.querySelectorAll("[data-ai]").forEach(e => e.hidden = true);
 if (hot?.ready) hot.ready(start); else start(hot?.data);
